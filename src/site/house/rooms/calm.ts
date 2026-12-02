@@ -14,11 +14,14 @@ const SOUTH: V3 = [0, 0, 34];
 function ridge(width: number, height: number, seed: number) {
   const s = new THREE.Shape();
   s.moveTo(-width / 2, -1);
-  const n = 24;
+  // a few octaves of waves, each twice as fine and half as tall: a soft, natural ridge line rather than a smooth
+  // curve (nature's skylines sit in the mid range of roughness people find calming)
+  const n = 96;
   for (let i = 0; i <= n; i++) {
     const u = i / n;
-    const y = height * (0.55 + 0.3 * Math.sin(u * 5.1 + seed) + 0.15 * Math.sin(u * 13 + seed * 2));
-    s.lineTo(-width / 2 + u * width, y);
+    let y = 0.55 + 0.3 * Math.sin(u * 5.1 + seed);
+    for (let o = 1, a = 0.12, f = 13; o <= 4; o++, a *= 0.5, f *= 2.1) y += a * Math.sin(u * f + seed * (o + 1.3));
+    s.lineTo(-width / 2 + u * width, height * y);
   }
   s.lineTo(width / 2, -1);
   return new THREE.ShapeGeometry(s);
@@ -30,9 +33,9 @@ export function buildCalm(reduced: boolean): Side {
 
   // three ridges, further ones hazier (coloured toward the horizon on each preset)
   const ridges = [
-    { z: 72, w: 170, h: 16, base: "#47614a", haze: 0.75 },
-    { z: 56, w: 140, h: 11, base: "#3e5f40", haze: 0.5 },
-    { z: 42, w: 110, h: 6, base: "#365a36", haze: 0.25 },
+    { z: 72, w: 170, h: 16, base: "#47614a", haze: 0.6 },
+    { z: 56, w: 140, h: 11, base: "#3e5f40", haze: 0.38 },
+    { z: 42, w: 110, h: 6, base: "#365a36", haze: 0.18 },
   ].map((r, i) => {
     const mat = new THREE.MeshBasicMaterial({ color: r.base, fog: false });
     const m = new THREE.Mesh(ridge(r.w, r.h, i * 1.7 + 0.4), mat);
@@ -135,6 +138,31 @@ export function buildCalm(reduced: boolean): Side {
   const parcels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.35, 0.4), new THREE.MeshStandardMaterial({ color: "#b98b5a" }), 4);
   group.add(drones, parcels);
 
+  // slow white clouds over the hills: something to rest the eyes on (the chaos side's clouds are lit by fire)
+  const puff = document.createElement("canvas");
+  puff.width = puff.height = 64;
+  const pg = puff.getContext("2d")!;
+  const pgrad = pg.createRadialGradient(32, 32, 0, 32, 32, 32);
+  pgrad.addColorStop(0, "rgba(255,255,255,0.9)");
+  pgrad.addColorStop(1, "rgba(255,255,255,0)");
+  pg.fillStyle = pgrad;
+  pg.fillRect(0, 0, 64, 64);
+  const puffMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), color: "#ffffff", transparent: true, depthWrite: false, opacity: 0.7, fog: false });
+  const clouds = Array.from({ length: 8 }, (_, i) => {
+    const c = new THREE.Group();
+    for (let k = 0; k < 4; k++) {
+      const sp = new THREE.Sprite(puffMat);
+      const w = 9 + hash(40 + i, k) * 8;
+      sp.scale.set(w, w * 0.45, 1);
+      sp.position.set((k - 1.5) * 5 + hash(41 + i, k) * 3, hash(42 + i, k) * 2, hash(43 + i, k) * 3);
+      c.add(sp);
+    }
+    group.add(c);
+    return { c, x0: -90 + i * 23 + hash(44, i) * 10, y: 15 + hash(45, i) * 7, z: 50 + hash(46, i) * 25 };
+  });
+  const placeClouds = (t: number) => clouds.forEach((k) => k.c.position.set(((k.x0 + t * 0.25 + 90) % 180) - 90, k.y, k.z));
+  placeClouds(0);
+
   // fireflies over the hedge and the lake
   const nFly = 60;
   const flyBase = new Float32Array(nFly * 3);
@@ -185,6 +213,9 @@ export function buildCalm(reduced: boolean): Side {
       if (reduced) return;
       place(t);
       rotors.forEach((r, i) => (r.rotation.z = t * 0.3 + i));
+      placeClouds(t);
+      // the swing tree breathes in the wind
+      tree.rotation.z = Math.sin(t * 0.6) * 0.012;
       swing.rotation.z = Math.sin((t * Math.PI * 2) / 4) * THREE.MathUtils.degToRad(8);
       const a = flyGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < nFly; i++) {
@@ -197,13 +228,16 @@ export function buildCalm(reduced: boolean): Side {
       const horizon = new THREE.Color(pr.skyHorizon);
       ridges.forEach((r) => r.mat.color.copy(r.base).lerp(horizon, r.haze).multiplyScalar(0.35 + 0.65 * Math.min(1, pr.hemi)));
       // the lake mirrors the sky: horizon colour, a little deeper
-      lakeMat.color.set(pr.skyHorizon).lerp(new THREE.Color(pr.skyTop), 0.35).multiplyScalar(0.8);
+      lakeMat.color.set(pr.skyHorizon).lerp(new THREE.Color(pr.skyTop), 0.5).lerp(new THREE.Color("#1f4a5a"), 0.45).multiplyScalar(0.55 + 0.25 * Math.min(1, pr.hemi));
       meadowMat.color.copy(ridges[2].base).multiplyScalar(0.8);
       birdMat.color.set(pr.stars > 0.5 ? "#0c0d12" : "#2a2a30");
       // fireflies and the moon on the lake belong to the evening
       flyMat.opacity = pr.cityLights;
       flies.visible = pr.cityLights > 0.01;
-      shimmer.userData.level = pr.stars * 0.14;
+      // the moon on the lake at night, the sun's glint by day
+      shimmer.userData.level = pr.stars * 0.14 + pr.sun * 0.06;
+      shimmerMat.color.set(pr.stars > 0.5 ? "#cfd8ff" : "#fff2d6");
+      puffMat.color.set(pr.skyHorizon).lerp(new THREE.Color("#ffffff"), 0.6).multiplyScalar(0.3 + 0.7 * Math.min(1, pr.hemi));
       shimmerMat.opacity = shimmer.userData.level;
     },
   };
