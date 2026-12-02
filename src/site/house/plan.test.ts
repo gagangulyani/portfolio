@@ -91,6 +91,26 @@ describe("walk map", () => {
     expect(safeStart([0, 2.4 + EYE, 0], hall)).toEqual(hall); // floating mid-air
   });
 
+  it("every tour stop, and its phone step-back, survives a page visit", async () => {
+    const { phoneSpot } = await import("./view");
+    const { standsIn } = await import("./plan");
+    const hall = spots.find((s) => s.id === "hall")!.pos;
+    for (const s of spots) {
+      expect(safeStart(s.pos, hall), s.id).toEqual(s.pos);
+      const back = phoneSpot(s.pos, s.yaw, 390 / 844, standsIn(s.room, s.pos[1] < UP ? 0 : UP));
+      expect(safeStart(back, hall), `${s.id} on a phone`).toEqual(back);
+    }
+  });
+
+  it("a walk up or down the stairs never leaves you floating if you take over mid-way", async () => {
+    const { stairs } = await import("./rooms/shared");
+    const [a, b] = [stairs.bottom, stairs.top];
+    for (let k = 0; k <= 1; k += 0.01) {
+      const p = a.map((v, i) => v + (b[i] - v) * k);
+      expect(floorAt(p[0], p[2], p[1] - EYE), `at ${p.map((v) => v.toFixed(2))}`).not.toBeNull();
+    }
+  });
+
   it("walk rects stay inside the plot", () => {
     for (const w of [...GROUND, ...UPPER]) expect(inRect(w[0], w[2], [-9, 9, -9, 8.6]) && inRect(w[1], w[3], [-9, 9, -9, 8.6]), JSON.stringify(w)).toBe(true);
   });

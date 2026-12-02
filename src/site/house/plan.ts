@@ -158,7 +158,8 @@ export function reachable(from: V3, to: V3, step = 0.1): boolean {
 export function safeStart(pos: V3, fallback: V3): V3 {
   const feet = pos[1] - EYE;
   const fl = floorAt(pos[0], pos[2], feet);
-  return fl !== null && Math.abs(fl - feet) < 0.05 ? pos : fallback;
+  // seated stops put the eye a little lower than standing (feet up to 0.2 m "below" the floor)
+  return fl !== null && feet <= fl + 0.05 && feet >= fl - 0.2 ? pos : fallback;
 }
 
 /** Where a tour stop's camera may step back to: same floor level, and still inside the stop's own room. */

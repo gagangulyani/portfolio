@@ -10,8 +10,9 @@ export const deg = THREE.MathUtils.degToRad;
 
 export const entry: V3 = [0, EYE, 7.2];
 export const stairs: { bottom: V3; top: V3; landing: V3 } = {
-  bottom: [1.62, EYE, 1.7],
-  top: [1.62, UP + EYE, -3.7],
+  // the ends of the ramp itself, so a walk between them is always on a step you could stop on
+  bottom: [1.62, EYE, 1.0],
+  top: [1.62, UP + EYE, -3.48],
   landing: [0.4, UP + EYE, -4.1],
 };
 
