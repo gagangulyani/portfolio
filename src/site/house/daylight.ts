@@ -141,7 +141,7 @@ function skyMaterial() {
         float cloud = north * smoothstep(0.25, 0.75, billow + north * 0.35);
         col = mix(col, storm * (0.8 + 0.4 * billow), cloud * 0.92);
         // lightning lights the cloud from inside
-        col += vec3(0.55, 0.6, 0.85) * flash * cloud * (0.4 + billow);
+        col += vec3(0.45, 0.5, 0.7) * flash * cloud * (0.25 + billow * 0.6);
         // the sun (or the moon at night): a disc and a soft glow
         float s = max(dot(d, sunDir), 0.0);
         float disc = smoothstep(mix(0.9994, 0.99965, night), mix(0.9997, 0.9999, night), s);

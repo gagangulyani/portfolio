@@ -9,7 +9,7 @@ import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
-import { buildChaos } from "./rooms/chaos";
+import { buildStorm } from "./rooms/storm";
 import { mergeStatic } from "./bake";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
@@ -126,7 +126,7 @@ export class House {
     const outside = buildOutside();
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
-    this.sides = [buildCalm(this.reduce), buildChaos(this.reduce)];
+    this.sides = [buildCalm(this.reduce), buildStorm(this.reduce, this.daylight)];
     // haze in the horizon colour: far layers fade and feel quiet; rooms are all closer than 30 m
     this.scene.fog = new THREE.Fog("#000", 30, 140);
     this.daylight.onChange((p) => (this.scene.fog as THREE.Fog).color.set(p.skyHorizon));

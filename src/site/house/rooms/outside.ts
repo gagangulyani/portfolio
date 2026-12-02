@@ -1,32 +1,15 @@
 import * as THREE from "three";
 import type { Preset } from "../daylight";
 
-// Around the house: a lawn, trees beyond the walls, a city skyline on the horizon, and stars.
+// Around the house: a lawn, trees beyond the walls, the garden behind the glass room, and stars.
 
 /** Seeded random, so the skyline is the same on every visit. */
 function rng(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-function windowsTexture() {
-  const c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, 64, 128);
-  const r = rng(7);
-  for (let y = 4; y < 124; y += 8)
-    for (let x = 4; x < 60; x += 8) if (r() < 0.45) {
-      g.fillStyle = r() < 0.8 ? "#ffd27a" : "#cfe3ff";
-      g.fillRect(x, y, 4, 4);
-    }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 const std = (color: string, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+
 function block(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -149,25 +132,6 @@ export function buildOutside() {
 
   group.add(northGarden(rng(11)));
 
-  // a low city skyline to the north-east and north-west (the south is open country), with a clear gap
-  // straight north so the war on the horizon shows through
-  const count = 22;
-  const winTex = windowsTexture();
-  const cityMat = new THREE.MeshStandardMaterial({ color: "#1a1f2b", roughness: 0.9, emissive: "#ffffff", emissiveMap: winTex, emissiveIntensity: 0 });
-  const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, count);
-  for (let i = 0; i < count; i++) {
-    const half = i < count / 2 ? 0 : 1;
-    const u = (i % (count / 2)) / (count / 2 - 1);
-    // arcs from 98° to 142° and from 218° to 262° (180° is straight north): a wide gap, so the war shows
-    // through the back windows
-    const a = THREE.MathUtils.degToRad(half ? 218 + u * 44 : 98 + u * 44) + r() * 0.04;
-    const rad = 28 + r() * 6;
-    const h = 4 + r() * 9;
-    const w = 2.5 + r() * 3;
-    city.setMatrixAt(i, m.compose(p.set(Math.sin(a) * rad, h / 2 - 0.05, Math.cos(a) * rad), q.setFromEuler(new THREE.Euler(0, a, 0)), s.set(w, h, w)));
-  }
-  group.add(city);
-
   // stars on the upper sky
   const n = 260;
   const pos = new Float32Array(n * 3);
@@ -186,8 +150,6 @@ export function buildOutside() {
   return {
     group,
     onPreset(pr: Preset) {
-      cityMat.emissiveIntensity = pr.cityLights * 1.4;
-      cityMat.color.set(pr.skyHorizon).multiplyScalar(0.18);
       starMat.opacity = pr.stars;
       stars.visible = pr.stars > 0.01;
     },
