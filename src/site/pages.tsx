@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { REMINDER_KEY, dayKey, reminderFor, shouldShowToday, type Reminder } from "./stoic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
@@ -7,6 +8,24 @@ import { communities, gigs, links, notes, pages, photoSrc, photos, projects, rel
 import { LIGHT_KEY, readLightMode, type House, type View } from "./house/House";
 import { nextMode, type LightMode } from "./house/daylight";
 import type { Action, RoomId, Spot } from "./house/rooms";
+
+// The reminder for today is picked once per page load (the house page can mount more than once), saved as shown
+// for the day, and not shown again in this load once its 6 s are up.
+let todayPick: Reminder | null | undefined;
+let todayDone = false;
+function reminderToday(): Reminder | null {
+  if (todayDone) return null;
+  if (todayPick === undefined) {
+    try {
+      const now = new Date();
+      todayPick = shouldShowToday(localStorage.getItem(REMINDER_KEY), now) ? reminderFor(now) : null;
+      if (todayPick) localStorage.setItem(REMINDER_KEY, dayKey(now));
+    } catch {
+      todayPick = null;
+    }
+  }
+  return todayPick;
+}
 
 const HouseCanvas = lazy(() => import("./three/react"));
 
@@ -76,6 +95,16 @@ export function Home() {
   const [playing, setPlaying] = useState(false);
   // how-to hint, until the visitor first touches the house
   const [hint, setHint] = useState(true);
+  // a stoic reminder for today: on the first visit of each local day it takes the hint's place for 6 s
+  const [today, setToday] = useState<Reminder | null>(reminderToday);
+  useEffect(() => {
+    if (!today) return;
+    const id = window.setTimeout(() => {
+      todayDone = true;
+      setToday(null);
+    }, 6000);
+    return () => window.clearTimeout(id);
+  }, [today]);
   const bar = useRef<HTMLElement>(null);
   // outside light: Auto follows the visitor's clock; the choice is kept on this device
   const [light, setLight] = useState<LightMode>(readLightMode);
@@ -152,7 +181,11 @@ export function Home() {
 
         {/* the header already shows the name; the h1 is for screen readers and search */}
         <h1 className="sr-only">Gagan Deep Singh, product engineer and indie hacker</h1>
-        {hint && (
+        {today ? (
+          <p className="house-hint house-today" role="note">
+            “{today.text.length > 120 ? today.card ?? today.text : today.text}” <span className="house-today-by">— {today.author}</span>
+          </p>
+        ) : hint && (
           <p className="house-hint" role="note">
             <span className="house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</span>
             <span className="house-hint-touch">Walk with the stick, drag anywhere else to look. Tap the floor or a door sign to go there.</span>

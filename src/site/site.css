@@ -109,6 +109,11 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   background: rgba(20,18,16,.78); color: var(--paper-dim); border: 1px solid var(--line); pointer-events: none;
 }
 @media (min-width: 760px) { .house-hint { top: calc(5.25rem + env(safe-area-inset-top)); } }
+/* the reminder for today: serif, a touch warmer, fading in and out over its 6 s */
+.house-today { font-family: Gloock, Georgia, serif; font-size: .95rem; color: var(--paper); max-width: min(40rem, calc(100% - 2rem)); width: auto; border-radius: 14px; }
+.house-today-by { font-family: inherit; color: var(--paper-dim); white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) { .house-today { animation: today 6s ease both; } }
+@keyframes today { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
 
 .house-card {
   position: absolute; z-index: 2; left: 1rem; right: 1rem; bottom: 5.5rem;
