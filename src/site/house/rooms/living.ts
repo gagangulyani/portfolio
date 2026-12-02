@@ -350,12 +350,11 @@ export function buildLiving(ctx: Ctx): Room {
     ["/me/meetup-arch.jpg", 1.05, 0.82],
     ["/me/meetup-kneel.jpg", 1.1, 0.82],
     ["/me/meetup-cafe.jpg", 0.9, 0.68],
-    ["/shots/dd-meetup-1.jpg", 1.3, 0.73],
     ["/me/meetup-table.jpg", 1.2, 0.68],
     ["/me/friends-selfie.jpg", 0.9, 0.68],
   ];
-  // two blocks of four either side of the front window (x -6.55..-4.95)
-  const slots: [number, number][] = [[-8.05, 1.95], [-7.1, 1.95], [-8.05, 1.02], [-7.1, 1.02], [-4.4, 1.95], [-3.45, 1.95], [-4.4, 1.02], [-3.45, 1.02]];
+  // two blocks of three, two over one, either side of the front window (x -6.55..-4.95)
+  const slots: [number, number][] = [[-8.05, 1.95], [-7.1, 1.95], [-7.575, 1.02], [-4.4, 1.95], [-3.45, 1.95], [-3.925, 1.02]];
   gallery.forEach(([url, w0, h0], i) => {
     const k = Math.min(1, 0.86 / w0, 0.78 / h0);
     const [x, y] = slots[i];

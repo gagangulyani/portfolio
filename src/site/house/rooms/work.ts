@@ -234,11 +234,11 @@ export function buildWork(ctx: Ctx): Room {
   big.forEach(([id, w, h, x]) => {
     const p = byId(id);
     const f = framed(photoSrc(p.id, 1600), w, h, lazy, "canvas");
-    onWall(f, "s", x, 1.78, 2.93);
+    onWall(f, "s", x, 2.0, 2.93);
     g.add(f);
     hot(ctx, f, p.alt, "Shot by me, on Unsplash", unsplash(p));
     // brass picture light above each canvas
-    const top = 1.78 + h / 2 + 0.1;
+    const top = 2.0 + h / 2 + 0.1; // canvases hang high so the prints leaning on the credenza sit below them
     box(w * 0.45, 0.035, 0.05, M.brass(), [x, top, 2.86], g);
     box(w * 0.42, 0.008, 0.03, M.glow("#ffd9a0"), [x, top - 0.02, 2.85], g);
     cyl(0.008, 0.008, 0.1, M.brass(), [x, top + 0.02, 2.9], g, 8).rotation.x = Math.PI / 2;
