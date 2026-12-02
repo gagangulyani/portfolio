@@ -2,17 +2,18 @@ import * as THREE from "three";
 import { makeCredenza, makeLamp, makeSpeaker, makeTurntable } from "../../three/objects";
 import { palette } from "../../three/textures";
 import { M, box, contactShadow, framed, plant, shell, sign, sofa, table, type Lazy } from "../kit";
-import { EYE } from "../plan";
-import { hot, onWall, addDoor, type Ctx, type Room } from "./shared";
+import { EYE, ROOMS } from "../plan";
+import { hot, onWall, dressOpenings, type Ctx, type Room } from "./shared";
 
 // ---------------- living room: community (Delhi Devs colours) ----------------
 export function buildLiving(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
   const brown = M.std("#2a1914", 0.95);
-  g.add(shell({ x0: -9, x1: -2.5, z0: -5, z1: 3, y0: 0, h: 3.0, wall: brown, ceiling: M.std("#20130f"), skirting: M.std("#F26B2A", 0.6), doors: [{ wall: "e", at: 0.5, width: 1.0, height: 2.25 }] }));
+  g.add(shell({ ...ROOMS.living, wall: brown, ceiling: M.std("#20130f"), skirting: M.std("#F26B2A", 0.6), doors: ROOMS.living.openings }));
+  dressOpenings(g, ROOMS.living);
   // orange stripe, a nod to delhidevs.com
-  box(6.38, 0.06, 0.02, M.std("#F26B2A", 0.5), [-5.75, 2.55, -4.93], g);
+  box(3.5, 0.06, 0.02, M.std("#F26B2A", 0.5), [-5.75, 2.75, -4.93], g);
 
   // the big one: meetup #2 group photo over the sofa
   const big = framed("/shots/dd-meetup-2.jpg", 2.7, 1.55, lazy, "canvas");
@@ -86,9 +87,13 @@ export function buildLiving(ctx: Ctx): Room {
     ["/me/meetup-table.jpg", 1.2, 0.68, -5.4, 0.82],
     ["/me/friends-selfie.jpg", 0.9, 0.68, -3.95, 0.82],
   ];
-  gallery.forEach(([url, w, h, x, y]) => {
-    const f = framed(url, w, h, lazy, "black");
-    onWall(f, "s", x, y + 0.2, 2.93);
+  // two blocks of four either side of the front window (x -6.55..-4.95)
+  const slots: [number, number][] = [[-8.05, 1.95], [-7.1, 1.95], [-8.05, 1.02], [-7.1, 1.02], [-4.4, 1.95], [-3.45, 1.95], [-4.4, 1.02], [-3.45, 1.02]];
+  gallery.forEach(([url, w0, h0], i) => {
+    const k = Math.min(1, 0.86 / w0, 0.78 / h0);
+    const [x, y] = slots[i];
+    const f = framed(url, w0 * k, h0 * k, lazy, "black");
+    onWall(f, "s", x, y, 2.93);
     g.add(f);
     hot(ctx, f, "Meetups", "Photos from meetups I’ve hosted", { page: "/community" });
   });
@@ -109,7 +114,7 @@ export function buildLiving(ctx: Ctx): Room {
       { pos: [-3.2, 1.5, -4.4], color: "#ffb866", intensity: 4, distance: 5 },
       { pos: [-7.5, 2.4, 1.5], color: "#ffcf9a", intensity: 5, distance: 7 },
     ],
-    door: { inside: [-3.3, EYE, 0.5], outside: [-1.7, EYE, 0.5], pivot: addDoor(g, -2.5, 0.5, "w", "#a4472a"), open: 1.75 },
+    door: { inside: [-3.3, EYE, 0.5], outside: [-1.7, EYE, 0.5] },
     update: (_t, dt, beat) => {
       tt.record.rotation.y -= dt * (beat > 0 ? 3.5 : 1.2);
       woofers.forEach((w, i) => w.scale.setScalar(1 + beat * (i % 2 ? 0.06 : 0.12)));

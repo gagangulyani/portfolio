@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EYE, UP, STAIRS, floorAt, ramp, reachable } from "./plan";
+import { EYE, UP, STAIRS, ROOMS, GROUND, UPPER, floorAt, ramp, reachable, safeStart, inRect, type Rect } from "./plan";
 import { entry, spots } from "./rooms";
 
 describe("walk map", () => {
@@ -36,4 +36,62 @@ describe("walk map", () => {
   });
 
   it("EYE is standing height", () => expect(EYE).toBe(1.62));
+
+  it("walk areas keep 0.35 m off walls", () => {
+    // every walk rect sits inside some room box by at least 0.35, unless it crosses a door or arch
+    const crossings = Object.values(ROOMS).flatMap((r) => r.openings.filter((o) => o.kind === "door" || o.kind === "arch").map((o) => ({ r, o })));
+    const crosses = (w: Rect) =>
+      crossings.some(({ r, o }) => {
+        const along = o.wall === "n" || o.wall === "s" ? [w[0], w[1]] : [w[2], w[3]];
+        return along[0] >= o.at - o.width / 2 && along[1] <= o.at + o.width / 2 && (o.wall === "n" ? w[2] < r.z0 && w[3] > r.z0 : o.wall === "s" ? w[2] < r.z1 && w[3] > r.z1 : o.wall === "w" ? w[0] < r.x0 && w[1] > r.x0 : w[0] < r.x1 && w[1] > r.x1);
+      });
+    for (const w of [...GROUND, ...UPPER]) {
+      if (crosses(w)) continue;
+      const inside = Object.values(ROOMS).some((r) => w[0] >= r.x0 + 0.349 && w[1] <= r.x1 - 0.349 && w[2] >= r.z0 + 0.349 && w[3] <= r.z1 - 0.349);
+      const porch = w[2] >= 3.0; // outside the front door
+      expect(inside || porch, JSON.stringify(w)).toBe(true);
+    }
+  });
+
+  it("arches connect the hall to the living room and workroom without doors", () => {
+    const hall = spots.find((s) => s.id === "hall")!.pos;
+    const living = spots.find((s) => s.id === "living")!.pos;
+    const work = spots.find((s) => s.id === "work")!.pos;
+    expect(reachable(hall, living)).toBe(true);
+    expect(reachable(hall, work)).toBe(true);
+    // the arches are wide: you can cross at their edges, not only through a door-wide gap
+    expect(floorAt(-2.5, -0.3, 0)).toBe(0);
+    expect(floorAt(-2.5, 1.3, 0)).toBe(0);
+    expect(floorAt(2.5, 1.6, 0)).toBe(0);
+    expect(floorAt(2.5, 2.4, 0)).toBe(0);
+    expect(ROOMS.living.openings.some((o) => o.kind === "door")).toBe(false);
+    expect(ROOMS.work.openings.some((o) => o.kind === "door")).toBe(false);
+  });
+
+  it("the rooftop parapet holds", () => {
+    expect(floorAt(8.8, 0, UP)).toBeNull();
+    expect(floorAt(5.75, 2.9, UP)).toBeNull();
+    expect(floorAt(5.75, -4.8, UP)).toBeNull();
+    expect(floorAt(5.75, 0, UP)).toBe(UP);
+  });
+
+  it("can't walk through glass", () => {
+    expect(floorAt(-2.6, -7, 0)).toBeNull();
+    expect(floorAt(2.6, -7, 0)).toBeNull();
+    expect(floorAt(0, -9.1, 0)).toBeNull();
+    // or through a window
+    expect(floorAt(-5.75, 3.1, 0)).toBeNull();
+  });
+
+  it("an old saved view in a wall falls back to the hall", () => {
+    const hall = spots.find((s) => s.id === "hall")!.pos;
+    expect(safeStart([-2.5, EYE, -2.5], hall)).toEqual(hall); // in the old living-room wall, away from the arch
+    expect(safeStart([-5.75, EYE, 0.5], hall)).toEqual([-5.75, EYE, 0.5]);
+    expect(safeStart([5.75, UP + EYE, 0], hall)).toEqual([5.75, UP + EYE, 0]);
+    expect(safeStart([0, 2.4 + EYE, 0], hall)).toEqual(hall); // floating mid-air
+  });
+
+  it("walk rects stay inside the plot", () => {
+    for (const w of [...GROUND, ...UPPER]) expect(inRect(w[0], w[2], [-9, 9, -9, 8.6]) && inRect(w[1], w[3], [-9, 9, -9, 8.6]), JSON.stringify(w)).toBe(true);
+  });
 });

@@ -2,15 +2,16 @@ import * as THREE from "three";
 import { links, photoSrc, photos, projects } from "../../content";
 import { makeCredenza } from "../../three/objects";
 import { M, box, canvasTex, chair, contactShadow, cyl, framed, keyboard, monitor, photoPlane, plant, rbox, shell, sticker, table, tripodCamera, type Lazy, type V3 } from "../kit";
-import { EYE } from "../plan";
-import { hot, onWall, addDoor, type Ctx, type Room } from "./shared";
+import { EYE, ROOMS } from "../plan";
+import { hot, onWall, dressOpenings, type Ctx, type Room } from "./shared";
 
 // ---------------- workroom: code + photography ----------------
 export function buildWork(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
   const slate = M.std("#232a31", 0.95);
-  g.add(shell({ x0: 2.5, x1: 9, z0: -5, z1: 3, y0: 0, h: 3.0, wall: slate, ceiling: M.std("#1b2026"), skirting: M.walnut(), doors: [{ wall: "w", at: 2.0, width: 1.0, height: 2.25 }] }));
+  g.add(shell({ ...ROOMS.work, wall: slate, ceiling: M.std("#1b2026"), skirting: M.walnut(), doors: ROOMS.work.openings }));
+  dressOpenings(g, ROOMS.work);
 
   // pegboard of projects on the back wall
   const pegTex = canvasTex(1024, 512, (c) => {
@@ -23,15 +24,15 @@ export function buildWork(ctx: Ctx): Room {
       c.fill();
     }
   });
-  const peg = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.0), new THREE.MeshStandardMaterial({ map: pegTex, roughness: 0.9 }));
+  const peg = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.0), new THREE.MeshStandardMaterial({ map: pegTex, roughness: 0.9 }));
   peg.position.set(5.75, 1.95, -4.93);
   g.add(peg);
   const cards: [string, number, number, number, number][] = [
-    ["Deslop My Feed", 1.0, 0.5, 4.2, 2.45],
-    ["Job Search Skill", 1.0, 0.5, 5.35, 2.5],
-    ["Rental Search", 1.0, 0.5, 6.5, 2.45],
-    ["COVID Text Extractor", 0.8, 0.4, 7.55, 2.3],
-    ["Psych-Up", 0.72, 0.36, 3.95, 1.75],
+    ["Deslop My Feed", 1.0, 0.5, 4.55, 2.45],
+    ["Job Search Skill", 1.0, 0.5, 5.75, 2.5],
+    ["Rental Search", 1.0, 0.5, 6.95, 2.45],
+    ["COVID Text Extractor", 0.8, 0.4, 7.05, 1.75],
+    ["Psych-Up", 0.72, 0.36, 4.45, 1.75],
   ];
   cards.forEach(([title, w, h, x, y]) => {
     const pr = projects.find((q) => q.title === title)!;
@@ -203,6 +204,6 @@ export function buildWork(ctx: Ctx): Room {
       { pos: [7.6, 2.4, 1.0], color: "#ffe2bf", intensity: 6, distance: 7 },
       { pos: [4.0, 2.4, 2.0], color: "#ffd9a8", intensity: 3, distance: 6 },
     ],
-    door: { inside: [3.3, EYE, 2.0], outside: [1.7, EYE, 2.0], pivot: addDoor(g, 2.5, 2.0, "e", "#3f5f78"), open: 1.75 },
+    door: { inside: [3.3, EYE, 2.0], outside: [1.7, EYE, 2.0] },
   };
 }

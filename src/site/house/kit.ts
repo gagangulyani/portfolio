@@ -237,6 +237,8 @@ export function shell(opts: {
   x0: number; x1: number; z0: number; z1: number; y0: number; h: number;
   wall: THREE.Material; floor?: THREE.Material | null; ceiling?: THREE.Material | null; doors?: Door[];
   skirting?: THREE.Material;
+  /** which walls to build (default all four) */
+  walls?: Door["wall"][];
 }) {
   const g = new THREE.Group();
   const { x0, x1, z0, z1, y0, h } = opts;
@@ -255,7 +257,7 @@ export function shell(opts: {
     { wall: "w", from: z0, to: z1, fixed: x0, alongX: false, inward: 1 },
     { wall: "e", from: z0, to: z1, fixed: x1, alongX: false, inward: -1 },
   ];
-  sides.forEach((s) => {
+  sides.filter((s) => !opts.walls || opts.walls.includes(s.wall)).forEach((s) => {
     const doors = (opts.doors ?? []).filter((d) => d.wall === s.wall).sort((a, b) => a.at - b.at);
     const seg = (a: number, b: number, yb: number, yt: number) => {
       if (b - a < 0.001 || yt - yb < 0.001) return;
@@ -627,3 +629,54 @@ export function dawScreen() {
     g.fillRect(560, 30, 2, 470);
   });
 }
+
+/**
+ * A window for a wall opening `width` x `height`: slim frame, faint glass and a sill. Its origin is the middle of
+ * the opening's bottom edge, in the wall plane; the room is toward +z. The sill is named "sill" (glass walls drop it).
+ */
+export function windowUnit(width: number, height: number, frame: THREE.Material = M.brass()): THREE.Group {
+  const g = new THREE.Group();
+  const f = 0.045;
+  box(width, f, 0.1, frame, [0, f / 2, 0], g);
+  box(width, f, 0.1, frame, [0, height - f / 2, 0], g);
+  box(f, height, 0.1, frame, [-width / 2 + f / 2, height / 2, 0], g);
+  box(f, height, 0.1, frame, [width / 2 - f / 2, height / 2, 0], g);
+  const pane = new THREE.Mesh(
+    new THREE.PlaneGeometry(width - f * 2, height - f * 2),
+    new THREE.MeshPhysicalMaterial({ color: "#dfe9f2", transmission: 0, transparent: true, opacity: 0.12, roughness: 0.05, depthWrite: false }),
+  );
+  pane.position.set(0, height / 2, 0);
+  pane.raycast = () => {};
+  g.add(pane);
+  const sill = box(width + 0.12, 0.04, 0.2, M.walnut(), [0, -0.02, 0.1], g);
+  sill.name = "sill";
+  return g;
+}
+
+/**
+ * Casing for an arch `width` x `height`: an inverted U that frames the opening and rounds its top corners into an
+ * arch. Origin at the middle of the opening's bottom edge, in the wall plane; it is thick enough to cover both
+ * walls of a shared wall.
+ */
+export function archTrim(width: number, height: number, mat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const t = 0.09;
+  const r = Math.min(0.55, width / 2);
+  const s = new THREE.Shape();
+  s.moveTo(-width / 2 - t, 0);
+  s.lineTo(-width / 2 - t, height + t);
+  s.lineTo(width / 2 + t, height + t);
+  s.lineTo(width / 2 + t, 0);
+  s.lineTo(width / 2, 0);
+  s.lineTo(width / 2, height - r);
+  s.ellipse(-width / 2, 0, width / 2, r, 0, Math.PI, false, 0);
+  s.lineTo(-width / 2, 0);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.18, bevelEnabled: false, curveSegments: 24 });
+  geo.translate(0, 0, -0.09);
+  g.add(new THREE.Mesh(geo, mat));
+  return g;
+}
+
+/** Rotation about y that turns a window or arch (built facing +z) to face into a room through `wall`. */
+export const faceInto = (wall: Door["wall"]) => (wall === "n" ? 0 : wall === "s" ? Math.PI : wall === "w" ? Math.PI / 2 : -Math.PI / 2);

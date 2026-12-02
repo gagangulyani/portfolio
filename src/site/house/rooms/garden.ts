@@ -1,18 +1,21 @@
 import * as THREE from "three";
 import { links } from "../../content";
 import { M, box, chair, contactShadow, neon, plant, shell, sign, table, type Lazy } from "../kit";
-import { EYE } from "../plan";
-import { hot, addDoor, type Ctx, type Room, type Action } from "./shared";
+import { EYE, ROOMS } from "../plan";
+import { hot, addDoor, dressOpenings, type Ctx, type Room, type Action } from "./shared";
 
 // ---------------- contact: say hi ----------------
 export function buildGarden(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
   const ink = M.std("#1f2b33", 0.95);
-  g.add(shell({ x0: -2.5, x1: 2.5, z0: -9, z1: -5, y0: 0, h: 3.0, wall: ink, ceiling: M.std("#172027"), skirting: M.brass(), doors: [{ wall: "s", at: -1.95, width: 0.9, height: 2.25 }] }));
+  g.add(shell({ ...ROOMS.contact, wall: ink, ceiling: M.std("#172027"), skirting: M.brass(), doors: ROOMS.contact.openings }));
+  dressOpenings(g, ROOMS.contact);
 
   const hi = neon("Say hi", "#ffc27a", 1.7, 0.5);
-  hi.position.set(0, 2.55, -8.92);
+  // the north, east and west walls are glass now, so the sign and cards hang on the wall by the door, facing the garden
+  hi.position.set(0.5, 2.55, -5.08);
+  hi.rotation.y = Math.PI;
   g.add(hi);
 
   // postcards on the back wall, each one a way to reach me
@@ -37,12 +40,13 @@ export function buildGarden(ctx: Ctx): Room {
       ],
       w, h, bg,
     );
-    card.position.set((c - 1) * 1.22, 1.75 - r * 0.84, -8.92);
+    card.position.set(1.65 - c * 1.2, 1.75 - r * 0.84, -5.08);
+    card.rotation.y = Math.PI;
     card.rotation.z = [0.02, -0.015, 0.01, -0.02, 0.015, -0.01][i];
     g.add(card);
     // a brass pin on each card
     const pin = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), M.brass());
-    pin.position.set(card.position.x, card.position.y + h / 2 - 0.06, -8.9);
+    pin.position.set(card.position.x, card.position.y + h / 2 - 0.06, -5.1);
     g.add(pin);
     hot(ctx, card, title, sub, action);
   });
@@ -63,9 +67,6 @@ export function buildGarden(ctx: Ctx): Room {
   const env = box(0.24, 0.006, 0.14, M.std("#c9a45c", 0.7), [1.6, 0.77, -6.95], g);
   env.rotation.y = -0.2;
 
-  // mail slots by the door
-  for (let r = 0; r < 3; r++)
-    for (let c = 0; c < 4; c++) box(0.22, 0.16, 0.25, M.walnut(), [-2.33, 1.2 + r * 0.18, -6.2 - c * 0.24], g);
   const pl = plant(1.1);
   pl.position.set(-2.0, 0, -8.5);
   g.add(pl);

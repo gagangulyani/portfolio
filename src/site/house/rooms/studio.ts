@@ -3,14 +3,15 @@ import { gigs, releases, studioClips } from "../../content";
 import { makeSpeaker } from "../../three/objects";
 import { palette } from "../../three/textures";
 import { M, chair, contactShadow, cyl, dawScreen, framed, neon, pianoKeys, plaque, rbox, shell, table, type Lazy } from "../kit";
-import { EYE, UP } from "../plan";
-import { hot, onWall, addDoorUp, type Ctx, type Room } from "./shared";
+import { EYE, ROOMS, UP } from "../plan";
+import { hot, onWall, addDoorUp, dressOpenings, type Ctx, type Room } from "./shared";
 
 // ---------------- studio: music ----------------
 export function buildStudio(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
-  g.add(shell({ x0: -9, x1: -2.5, z0: -5, z1: 3, y0: UP, h: 3.0, wall: M.std("#121a17", 0.95), ceiling: M.std("#0e1311"), doors: [{ wall: "e", at: -3.2, width: 1.0, height: 2.25 }] }));
+  g.add(shell({ ...ROOMS.studio, wall: M.std("#121a17", 0.95), ceiling: M.std("#0e1311"), doors: ROOMS.studio.openings }));
+  dressOpenings(g, ROOMS.studio, { frame: M.std("#0b0f0d", 0.6) });
   // acoustic panels on back + west walls
   const panelMat = M.std(palette.felt, 0.95);
   for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) {
@@ -101,7 +102,7 @@ export function buildStudio(ctx: Ctx): Room {
   front.rotation.y = Math.PI;
   g.add(front);
   const onAir = neon("ON AIR", "#ff4d3d", 1.0, 0.3);
-  onAir.position.set(-5.75, UP + 2.55, -4.9);
+  onAir.position.set(-8.15, UP + 2.55, -4.9);
   g.add(onAir);
   const rug = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), M.std("#2B4A40", 1));
   rug.rotation.x = -Math.PI / 2;

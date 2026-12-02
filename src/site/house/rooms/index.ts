@@ -27,7 +27,7 @@ export const spots: Spot[] = [
   { id: "studio-gigs", room: "studio", pos: [-5.75, UP + EYE, -1.4], yaw: deg(180), pitch: deg(1), title: "Front row", caption: "Lollapalooza, Linkin Park, Tiësto, Zedd, Armin, Flowdan. I go to every gig I can.", page: "/studio" },
   { id: "mosh", room: "mosh", pos: [3.5, UP + EYE, 2.0], yaw: deg(-38), pitch: deg(2), title: "The pit", caption: "MoshGrid: find your friends in the crowd, even when the network dies.", href: links.moshgrid, cta: "Open MoshGrid" },
   { id: "mosh-phones", room: "mosh", pos: [5.75, UP + 1.5, -0.6], yaw: 0, pitch: deg(4), title: "MoshGrid, up close", caption: "Real screens from the app: find a friend, chat with your crew, call for help.", href: links.moshgrid, cta: "Open MoshGrid" },
-  { id: "contact", room: "contact", pos: [0, EYE, -5.3], yaw: 0, pitch: deg(2), title: "Say hi", caption: "Write to me about product, side projects, meetups, or which gig you’re going to next. Or book a call.", href: links.email, cta: "Email me" },
+  { id: "contact", room: "contact", pos: [0, EYE, -5.6], yaw: 0, pitch: deg(2), title: "Say hi", caption: "Write to me about product, side projects, meetups, or which gig you’re going to next. Or book a call.", href: links.email, cta: "Email me" },
 ];
 
 

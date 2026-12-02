@@ -1,14 +1,21 @@
 import * as THREE from "three";
 import { gigs, links } from "../../content";
 import { M, canvasTex, neon, photoPlane, rbox, shell, type Lazy, type V3 } from "../kit";
-import { EYE, UP } from "../plan";
+import { EYE, ROOMS, UP } from "../plan";
 import { hot, onWall, addDoorUp, deg, type Ctx, type Room } from "./shared";
 
 // ---------------- the pit: MoshGrid ----------------
 export function buildRooftop(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
-  g.add(shell({ x0: 2.5, x1: 9, z0: -5, z1: 3, y0: UP, h: 3.0, wall: M.std("#050505", 1), floor: M.std("#0b0b0b", 0.6), ceiling: M.std("#030303"), doors: [{ wall: "w", at: -4.25, width: 1.0, height: 2.25 }] }));
+  // open to the sky: the west wall is the hall's, the others are a 1.1 m parapet with a brass rail
+  g.add(shell({ ...ROOMS.mosh, wall: M.std("#050505", 1), floor: M.std("#0b0b0b", 0.6), walls: [] }));
+  const parapet = M.std("#15161a", 0.9);
+  g.add(shell({ ...ROOMS.mosh, h: 1.1, wall: parapet, floor: null, walls: ["n", "e", "s"] }));
+  const { x0, x1, z0, z1 } = ROOMS.mosh;
+  rbox(x1 - x0, 0.05, 0.1, 0.015, M.brass(), [(x0 + x1) / 2, UP + 1.12, z0 + 0.05], g);
+  rbox(x1 - x0, 0.05, 0.1, 0.015, M.brass(), [(x0 + x1) / 2, UP + 1.12, z1 - 0.05], g);
+  rbox(0.1, 0.05, z1 - z0, 0.015, M.brass(), [x1 - 0.05, UP + 1.12, (z0 + z1) / 2], g);
 
   // the poi flower from the bottom of moshgrid.vercel.app: one curve, e^(-3it) + e^(5it), drawn twice
   // (cyan, and magenta turned 22°), a magenta ball riding the magenta trail, a white hub, slowly spinning

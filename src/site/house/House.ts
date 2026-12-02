@@ -4,7 +4,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import type { V3 } from "./kit";
-import { EYE, STAIRS, UP, floorAt, inRect, roomAt } from "./plan";
+import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart } from "./plan";
 import { Sharpness, fovFor, phoneSpot } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
@@ -137,9 +137,9 @@ export class House {
       // doorways stay with the hall (always drawn), so a shut door is still there when its room is culled
       if (room.group !== this.rooms[0].group)
         room.group.children.filter((c) => c.userData.doorway).forEach((c) => this.rooms[0].group.add(c));
-      if (room.door) {
+      if (room.door?.pivot) {
         const d = room.door;
-        this.doors.push({ pivot: d.pivot, open: d.open, a: 0, at: [new THREE.Vector3(...d.inside), new THREE.Vector3(...d.outside)] });
+        this.doors.push({ pivot: d.pivot!, open: d.open ?? 1.75, a: 0, at: [new THREE.Vector3(...d.inside), new THREE.Vector3(...d.outside)] });
       }
     });
     // porch outside the front door
@@ -160,9 +160,12 @@ export class House {
     this.camera.rotation.order = "YXZ";
     if (start) {
       // coming back from a page: stand where the visitor left
-      this.pos.set(...start.pos);
-      this.yaw = start.yaw;
-      this.pitch = start.pitch;
+      // (a view saved before the layout changed may now be inside a wall: start in the hall then)
+      const at = safeStart(start.pos, spots[0].pos);
+      const kept = at === start.pos;
+      this.pos.set(...at);
+      this.yaw = kept ? start.yaw : spots[0].yaw;
+      this.pitch = kept ? start.pitch : spots[0].pitch;
     } else if (this.reduce) {
       const s = spots[0];
       this.pos.set(...s.pos);
@@ -240,15 +243,16 @@ export class House {
 
   private cull() {
     const show = new Set<RoomId>([this.room, "hall", "landing"]);
+    // downstairs the living room and workroom open off the hall through arches (and show through the front
+    // windows from the porch), so they are always drawn there
+    if (this.pos.y - EYE < 1.6) {
+      show.add("living");
+      show.add("work");
+    }
     this.rooms.forEach((r, i) => {
-      const d = this.doors.find((x) => x.pivot === r.door?.pivot);
+      const d = r.door?.pivot && this.doors.find((x) => x.pivot === r.door!.pivot);
       if (d && d.a > 0.01 && i > 0) show.add(r.id);
     });
-    if (this.room === "hall" && this.pos.z > 2.4) {
-      show.clear();
-      show.add("hall");
-      show.add("landing");
-    }
     this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
     const key = [...show].sort().join() + Math.round(this.pos.x) + Math.round(this.pos.z) + Math.round(this.pos.y);
     if (key === this.litKey) return;

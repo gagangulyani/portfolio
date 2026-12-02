@@ -1,28 +1,31 @@
 import * as THREE from "three";
 import { gigs, photos } from "../../content";
 import { palette } from "../../three/textures";
-import { M, box, contactShadow, cyl, doorLeaf, framed, plant, plaque, shell, sign, table, type Lazy, type V3 } from "../kit";
-import { EYE, UP } from "../plan";
-import { entry, hot, onWall, type Ctx, type Room } from "./shared";
+import { M, box, contactShadow, cyl, doorLeaf, framed, plant, plaque, shell, sign, table, windowUnit, type Lazy, type V3 } from "../kit";
+import { EYE, ROOMS, UP } from "../plan";
+import { dressOpenings, entry, hot, onWall, type Ctx, type Room } from "./shared";
 
 // ---------------- hall ----------------
 export function buildHall(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
   const wallMat = M.std("#e9e1d1", 0.95);
-  g.add(
-    shell({
-      x0: -2.5, x1: 2.5, z0: -5, z1: 3, y0: 0, h: 6.2, wall: wallMat, ceiling: M.std("#d9d0bf"), skirting: M.walnut(),
-      doors: [
-        { wall: "w", at: 0.5, width: 1.0, height: 2.25 },
-        { wall: "w", at: -3.2, width: 1.0, height: 2.25, bottom: UP },
-        { wall: "e", at: 2.0, width: 1.0, height: 2.25 },
-        { wall: "e", at: -4.25, width: 1.0, height: 2.25, bottom: UP },
-        { wall: "s", at: 0, width: 1.3, height: 2.5 },
-        { wall: "n", at: -1.95, width: 0.9, height: 2.25 },
-      ],
-    }),
-  );
+  g.add(shell({ ...ROOMS.hall, wall: wallMat, skirting: M.walnut(), doors: ROOMS.hall.openings }));
+  dressOpenings(g, ROOMS.hall, { arches: true });
+  // ceiling, with a skylight over the stairs
+  const ceil = M.std("#d9d0bf");
+  const cy = 6.25;
+  const sky = { x0: 0.9, x1: 2.4, z0: -3.0, z1: 0.5 };
+  box(sky.x0 + 2.5, 0.1, 8, ceil, [(-2.5 + sky.x0) / 2, cy, -1], g);
+  box(2.5 - sky.x1, 0.1, 8, ceil, [(sky.x1 + 2.5) / 2, cy, -1], g);
+  box(sky.x1 - sky.x0, 0.1, sky.z0 + 5, ceil, [(sky.x0 + sky.x1) / 2, cy, (-5 + sky.z0) / 2], g);
+  box(sky.x1 - sky.x0, 0.1, 3 - sky.z1, ceil, [(sky.x0 + sky.x1) / 2, cy, (sky.z1 + 3) / 2], g);
+  const skylight = windowUnit(sky.x1 - sky.x0, sky.z1 - sky.z0, M.walnut());
+  skylight.remove(skylight.getObjectByName("sill")!);
+  skylight.rotation.x = Math.PI / 2; // lying flat, looking down into the hall
+  skylight.position.set((sky.x0 + sky.x1) / 2, cy + 0.05, sky.z0);
+  g.add(skylight);
+
   // felt wainscot
   // (stops short of the doorway to the contact room)
   box(3.84, 1.0, 0.02, M.std(palette.felt, 0.9), [0.51, 0.5, -4.93], g);
@@ -91,7 +94,7 @@ export function buildHall(ctx: Ctx): Room {
   ];
   const rise = (z: number) => THREE.MathUtils.clamp((1 - z) * (0.2 / 0.28), 0, UP);
   salon.forEach((col, c) => {
-    const z = 1.0 - c * 0.85;
+    const z = 0.75 - c * 0.8;
     col.forEach(([url, [w, h], title, link], r) => {
       const f = framed(url, w, h, lazy, (c + r) % 2 ? "black" : "walnut");
       onWall(f, "e", z, 1.7 + r * 0.88 + rise(z), 2.43);
@@ -113,8 +116,8 @@ export function buildHall(ctx: Ctx): Room {
     g.add(p);
     return p;
   };
-  hot(ctx, lbl("Living room", "Community and records", [-2.43, 2.55, 0.5], Math.PI / 2), "Living room", "Community and records", { spot: "living" });
-  hot(ctx, lbl("Workroom", "Code and photography", [2.43, 2.55, 2.0], -Math.PI / 2), "Workroom", "Code and photography", { spot: "work" });
+  hot(ctx, lbl("Living room", "Community and records", [-2.43, 2.98, 0.5], Math.PI / 2), "Living room", "Community and records", { spot: "living" });
+  hot(ctx, lbl("Workroom", "Code and photography", [2.43, 2.88, 2.0], -Math.PI / 2), "Workroom", "Code and photography", { spot: "work" });
   hot(ctx, lbl("Studio", "Music", [-2.43, UP + 2.55, -3.2], Math.PI / 2), "Studio", "Music", { spot: "studio" });
   hot(ctx, lbl("The pit", "MoshGrid", [2.43, UP + 2.55, -4.25], -Math.PI / 2), "The pit", "MoshGrid", { spot: "mosh" });
   hot(ctx, lbl("Say hi", "Email, calls and DMs", [-1.95, 2.55, -4.93], 0), "Say hi", "Email, calls and DMs", { spot: "contact" });
@@ -125,12 +128,17 @@ export function buildHall(ctx: Ctx): Room {
   g.add(front);
   // facade: dark wood cladding around the front door, a porch lamp, a house sign
   const clad = M.walnut();
-  box(1.85, 6.2, 0.04, clad, [-1.575, 3.1, 3.02], g);
-  box(1.85, 6.2, 0.04, clad, [1.575, 3.1, 3.02], g);
+  // either side of the door, cut around the two front windows (x 1.4..2.1, y 0.9..2.5)
+  for (const sx of [-1, 1]) {
+    box(0.75, 6.2, 0.04, clad, [sx * 1.025, 3.1, 3.02], g);
+    box(0.4, 6.2, 0.04, clad, [sx * 2.3, 3.1, 3.02], g);
+    box(0.7, 0.9, 0.04, clad, [sx * 1.75, 0.45, 3.02], g);
+    box(0.7, 3.7, 0.04, clad, [sx * 1.75, 4.35, 3.02], g);
+  }
   box(1.3, 3.7, 0.04, clad, [0, 4.35, 3.02], g);
   box(1.5, 0.08, 0.12, M.brass(), [0, 2.55, 3.06], g);
   const sign_ = plaque("Gagan Deep Singh", "Come on in", 0.9, 0.26);
-  sign_.position.set(1.35, 1.6, 3.04);
+  sign_.position.set(1.75, 2.8, 3.04);
   g.add(sign_);
   const porchLamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), M.glow("#ffd9a0"));
   porchLamp.position.set(-1.0, 2.2, 3.15);
@@ -148,15 +156,15 @@ export function buildHall(ctx: Ctx): Room {
   cyl(0.006, 0.006, 1.2, M.brass(), [0, 0.6, 0], chand, 6);
   chand.position.set(0, 5.0, 0.6);
   g.add(chand);
-  const console_ = table(1.3, 0.38, 0.82, M.walnut());
-  console_.position.set(-1.9, 0, 1.6);
+  const console_ = table(1.0, 0.38, 0.82, M.walnut());
+  console_.position.set(-1.9, 0, 2.35);
   console_.rotation.y = Math.PI / 2;
   g.add(console_);
-  contactShadow(0.7, 1.5, [-1.9, 0, 1.6], g);
+  contactShadow(0.6, 1.2, [-1.9, 0, 2.35], g);
   const p = plant(1.1);
-  p.position.set(-1.9, 0, -0.6);
+  p.position.set(-1.9, 0, -1.3);
   g.add(p);
-  contactShadow(0.6, 0.6, [-1.9, 0, -0.6], g);
+  contactShadow(0.6, 0.6, [-1.9, 0, -1.3], g);
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4), M.std("#5a2e22", 1));
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(-0.6, 0.006, 0.8);
