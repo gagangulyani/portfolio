@@ -2,10 +2,12 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
-import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot } from "./rooms";
+import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import type { V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt } from "./plan";
 import { Sharpness, fovFor, phoneSpot } from "./view";
+import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
+import { buildOutside } from "./rooms/outside";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -83,15 +85,22 @@ export class House {
     host.appendChild(r.domElement);
     this.renderer = r;
 
-    this.scene.background = new THREE.Color("#0c0a09");
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.22;
     pmrem.dispose();
-    this.scene.add(new THREE.HemisphereLight("#ffe6c7", "#2a1e16", 0.55));
+    // outside light: sky, sun or moon, sky light, window patches; follows the visitor's clock unless they pick one
+    const asked = new URLSearchParams(window.location.search).get("light");
+    this.lightMode = asked === "morning" || asked === "golden" || asked === "night" ? asked : "auto";
+    this.daylight = new Daylight(this.scene, r, presetFor(this.lightMode, new Date()));
+    const outside = buildOutside();
+    this.scene.add(outside.group);
+    this.daylight.onChange((p) => outside.onPreset(p));
 
-    const ctx: { hots: Hot[]; live?: LiveScreen } = { hots: this.hots };
+    const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
+    ctx.windows.forEach((w) => this.daylight.addWindow(w));
+    this.rooms.forEach((room) => room.onPreset && this.daylight.onChange((p) => room.onPreset!(p)));
     if (ctx.live) this.mountLive(ctx.live);
     // A fixed pool of lights, moved to wherever you are. Keeping the count constant avoids shader recompiles,
     // and lighting only nearby rooms keeps phones fast.
@@ -170,6 +179,8 @@ export class House {
 
   private introWait = 0;
   private pool: THREE.PointLight[] = [];
+  private daylight: Daylight;
+  private lightMode: LightMode = "auto";
   private porch: LightDef;
   private litKey = "";
 
@@ -229,15 +240,21 @@ export class House {
     cands.sort((a, b) => w(a) - w(b));
     this.pool.forEach((pl, i) => {
       const l = cands[i];
-      if (!l) return void (pl.intensity = 0);
+      if (!l) return void (pl.userData.base = pl.intensity = 0);
       pl.position.set(...l.pos);
       pl.color.set(l.color);
-      pl.intensity = l.intensity;
+      pl.userData.base = l.intensity;
+      pl.intensity = l.intensity * this.daylight.current.lamps;
       pl.distance = l.distance;
     });
   }
 
   // ---------- public ----------
+  /** Pick the outside light: "auto" follows the visitor's clock. */
+  setLightMode(mode: LightMode) {
+    this.lightMode = mode;
+    this.daylight.set(presetFor(mode, new Date()), false);
+  }
   /** Where the visitor stands and looks, to come back to later. */
   view(): View {
     return { pos: [this.pos.x, this.pos.y, this.pos.z], yaw: this.yaw, pitch: this.pitch, room: this.room };
@@ -620,6 +637,9 @@ export class House {
 
     const beat = isPlaying() ? Math.exp(-secondsSinceKick() * 7) : 0;
     this.rooms.forEach((r) => r.update?.(t, dt, beat));
+    this.daylight.update(dt);
+    const lamps = this.daylight.current.lamps;
+    this.pool.forEach((pl) => (pl.intensity = (pl.userData.base ?? 0) * lamps));
 
     // subtle head bob while walking
     const walking = this.path.length > 0 || (this.keys.size > 0 && dt > 0);

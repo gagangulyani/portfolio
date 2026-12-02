@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { M, box, doorLeaf, type Lazy, type V3 } from "../kit";
 import { EYE, UP } from "../plan";
+import type { Preset, WindowDef } from "../daylight";
 
 // Types and helpers every room file uses.
 
@@ -26,11 +27,13 @@ export type Room = {
   lights: LightDef[];
   door?: { inside: V3; outside: V3; pivot: THREE.Object3D; open: number };
   update?: (t: number, dt: number, beat: number) => void;
+  /** Called when the outside light changes. */
+  onPreset?: (p: Preset) => void;
 };
 export type Spot = { id: string; room: RoomId; pos: V3; yaw: number; pitch: number; title: string; caption: string; page?: string; href?: string; cta?: string };
 
 export type LiveScreen = { url: string; hole: THREE.Mesh; w: number; h: number };
-export type Ctx = { hots: Hot[]; live?: LiveScreen };
+export type Ctx = { hots: Hot[]; live?: LiveScreen; windows: WindowDef[] };
 
 export function hot(ctx: Ctx, obj: THREE.Object3D, label: string, blurb: string, action: Action) {
   ctx.hots.push({ obj, label, blurb, action });
