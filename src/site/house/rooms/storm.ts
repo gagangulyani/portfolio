@@ -160,7 +160,9 @@ export function buildStorm(reduced: boolean, sky: { flash: number }): Side {
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(320, 156, 64, 24), seaMat);
   sea.rotation.x = -Math.PI / 2;
   sea.position.set(0, SEA_Y, -94);
-  sea.frustumCulled = false; // its waves move it above its own bounds
+  // its waves lift it up to 0.9 m off the plane: grow the bounds to match, so it is still skipped behind you
+  sea.geometry.computeBoundingSphere();
+  sea.geometry.boundingSphere!.radius += 1;
   group.add(sea);
 
   // the headland and the lighthouse: white tower, red band, a gallery, the lantern, a dark cap

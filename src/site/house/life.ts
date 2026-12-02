@@ -128,3 +128,18 @@ export function beamAngle(t: number): number {
   const a = ((2 * Math.PI * t) / 10) % (2 * Math.PI);
   return a < 0 ? a + 2 * Math.PI : a;
 }
+
+// ---------- wind over the meadow ----------
+/** The steady sway, -1..1: back and forth once every 2 s. */
+export function sway(t: number): number {
+  return Math.sin(Math.PI * t);
+}
+/** Gusts, 0..1: soft fronts rolling across the meadow toward +x at 3 m/s. */
+export function gust(x: number, t: number): number {
+  const u = (x - 3 * t) / 9; // one front every 9·2π m, about every 19 s at a given spot
+  return Math.pow(0.5 + 0.5 * Math.sin(u) * Math.sin(u * 0.37 + 1.3), 2);
+}
+/** How far grass at (x, z) leans at time t, -1..1: a small sway, pushed over by gusts. */
+export function wind(x: number, z: number, t: number): number {
+  return 0.35 * sway(t + z * 0.05) * (1 - gust(x, t)) + 0.65 * gust(x, t);
+}

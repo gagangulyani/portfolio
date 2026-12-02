@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import type { Preset } from "../daylight";
 import type { V3 } from "../kit";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { hash, loopPath } from "../life";
 
-// The calm side, south of the house (the front, where you arrive): hills, a still lake, birds,
-// wind turbines, a few delivery drones, a tree with a swing, and fireflies at night. Nothing burns here.
+// The calm side, south of the house (the front, where you arrive): a meadow moving in the wind down to a still
+// lake with a small boat, hazy ridges with a windmill on the far rise, birds, slow clouds, a tree with a swing,
+// and fireflies at dusk. Nothing burns here.
 
 export type Side = { group: THREE.Group; update(t: number, dt: number): void; onPreset(p: Preset): void };
 
@@ -25,6 +27,50 @@ function ridge(width: number, height: number, seed: number) {
   }
   s.lineTo(width / 2, -1);
   return new THREE.ShapeGeometry(s);
+}
+
+
+/** GLSL twin of `wind` in life.ts: how far grass at (x, z) leans at time t. */
+const WIND_GLSL = /* glsl */ `
+  uniform float uTime;
+  float gustAt(float x, float t) { float u = (x - 3.0 * t) / 9.0; float g = 0.5 + 0.5 * sin(u) * sin(u * 0.37 + 1.3); return g * g; }
+  float windAt(float x, float z, float t) { float g = gustAt(x, t); return 0.35 * sin(3.14159265 * (t + z * 0.05)) * (1.0 - g) + 0.65 * g; }
+`;
+
+/** A lit material whose vertices lean with the wind, more toward the top (height above the instance's base). */
+function windy(mat: THREE.MeshStandardMaterial, bend: number, time: { value: number }) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = time;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\n" + WIND_GLSL)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vec3 base = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float lean = windAt(base.x, base.z, uTime);
+        transformed.x += lean * ${bend.toFixed(3)} * position.y * position.y;
+        transformed.y -= abs(lean) * ${(bend * 0.3).toFixed(3)} * position.y * position.y;`,
+      );
+  };
+  mat.customProgramCacheKey = () => "windy" + bend;
+  return mat;
+}
+
+/** A clump of three blades (each a thin triangle, 0..1 tall), darker at the root. */
+function clump() {
+  const pos: number[] = [], col: number[] = [];
+  for (let b = 0; b < 3; b++) {
+    const a = (b / 3) * Math.PI + 0.4, w = 0.05;
+    const dx = Math.cos(a) * w, dz = Math.sin(a) * w;
+    const ox = (b - 1) * 0.05, h = 0.75 + b * 0.15, tip = (b - 1) * 0.06;
+    pos.push(ox - dx, 0, -dz, ox + dx, 0, dz, ox + tip, h, 0);
+    col.push(0.45, 0.5, 0.38, 0.45, 0.5, 0.38, 1, 1, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 export function buildCalm(reduced: boolean): Side {
@@ -65,6 +111,96 @@ export function buildCalm(reduced: boolean): Side {
   shimmer.position.set(-3, 0.005, 24);
   group.add(shimmer);
 
+  // a soft sand shore around the lake
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: "#b9a37c", roughness: 1 }));
+  sand.rotation.x = -Math.PI / 2;
+  sand.scale.set(14.2, 7, 1);
+  sand.position.set(-4, -0.012, 24);
+  group.add(sand);
+
+  // the meadow: clumps of grass from the front lawn down to the lake and beyond, and wildflowers in it,
+  // all leaning in the same gusts (phones get fewer clumps)
+  const time = { value: 0 };
+  const phone = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+  const clear = (x: number, z: number) =>
+    ((x + 4) / 14.6) ** 2 + ((z - 24) / 7.4) ** 2 > 1 && // the lake and its shore
+    !(Math.abs(x) < 3.4 && z < 9.4) && // the porch
+    !(Math.abs(x) < 1.4 && z < 12.2) && // the path
+    !(z > 11.15 && z < 12.05 && Math.abs(x) < 13) && // the hedge
+    Math.hypot(x - 5.2, z - 13.6) > 0.6; // the swing tree
+  const scatter = (n: number, seed: number, xr: number, z0: number, z1: number) => {
+    const out: [number, number][] = [];
+    for (let i = 0; out.length < n && i < n * 4; i++) {
+      // denser near the house, thinning toward the hills
+      const u = hash(seed, i * 2), v = Math.pow(hash(seed + 1, i * 2), 1.6);
+      const x = (u - 0.5) * 2 * xr, z = z0 + v * (z1 - z0);
+      if (clear(x, z)) out.push([x, z]);
+    }
+    return out;
+  };
+  const grassMat = windy(new THREE.MeshStandardMaterial({ color: "#5d8a45", roughness: 0.9, vertexColors: true, side: THREE.DoubleSide }), 0.28, time);
+  const grassAt = scatter(phone ? 4000 : 9000, 61, 34, 5.2, 40);
+  const grass = new THREE.InstancedMesh(clump(), grassMat, grassAt.length);
+  const gm = new THREE.Matrix4(), gq = new THREE.Quaternion(), gs = new THREE.Vector3(), gp = new THREE.Vector3(), ge = new THREE.Euler(), gc = new THREE.Color();
+  grassAt.forEach(([x, z], i) => {
+    // short on the front lawn, longer out in the meadow
+    const h = z < 11.2 ? 0.12 + hash(62, i) * 0.1 : 0.3 + hash(62, i) * 0.25;
+    grass.setMatrixAt(i, gm.compose(gp.set(x, 0, z), gq.setFromEuler(ge.set(0, hash(63, i) * 6.28, 0)), gs.set(1, h, 1)));
+    grass.setColorAt(i, gc.setHSL(0.24 + hash(64, i) * 0.06, 0.42, 0.44 + hash(65, i) * 0.14));
+  });
+  grass.computeBoundingSphere(); // bounds of every clump, so the meadow is skipped when it is behind you
+  group.add(grass);
+  const flowerMat = windy(new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.7 }), 0.6, time);
+  const flowerAt = scatter(300, 71, 26, 5.2, 30);
+  const flowerGeo = new THREE.OctahedronGeometry(0.045, 0).translate(0, 0.5, 0);
+  const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerAt.length);
+  const petals = ["#f4d35e", "#f6f1e7", "#c98bdb"];
+  flowerAt.forEach(([x, z], i) => {
+    flowers.setMatrixAt(i, gm.compose(gp.set(x, 0, z), gq.identity(), gs.setScalar(0.8 + hash(72, i) * 0.5)));
+    flowers.setColorAt(i, gc.set(petals[i % 3]));
+  });
+  flowers.computeBoundingSphere();
+  group.add(flowers);
+
+  // the windmill on the far rise, off to the right of the view from the porch (toward the evening sun): a tapered
+  // tower, a dark cap, and four sails turning at 12 rpm
+  const mill = new THREE.Group();
+  mill.position.set(-26, 0, 50);
+  mill.rotation.y = Math.PI - 0.45; // sails face the house
+  const cream = new THREE.MeshStandardMaterial({ color: "#efe6d4", roughness: 0.85 });
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.4, 9, 8), cream);
+  tower.position.y = 4.5;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.9, 2.2, 8), new THREE.MeshStandardMaterial({ color: "#5a3b2c", roughness: 0.8 }));
+  cap.position.y = 10.1;
+  const sails = new THREE.Mesh(
+    mergeGeometries([0, 1, 2, 3].map((k) => new THREE.BoxGeometry(0.9, 5.2, 0.06).translate(0.25, 2.9, 0).rotateZ((k * Math.PI) / 2))),
+    new THREE.MeshStandardMaterial({ color: "#f3ede1", roughness: 0.9 }),
+  );
+  sails.position.set(0, 9.2, 1.75);
+  mill.add(tower, cap, sails);
+  group.add(mill);
+
+  // a small sailing boat on the lake with a lamp at the stern, rocking on the chop
+  const boat = new THREE.Group();
+  boat.position.set(-8, 0, 25);
+  boat.rotation.y = 0.5;
+  const wood = new THREE.MeshStandardMaterial({ color: "#a8734e", roughness: 0.8 });
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.45, 0.95), wood);
+  hull.position.y = 0.12;
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.9, 4).rotateZ(-Math.PI / 2).rotateX(Math.PI / 4), wood);
+  bow.scale.set(1, 0.65, 1);
+  bow.position.set(1.75, 0.12, 0);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 2.6, 6), new THREE.MeshStandardMaterial({ color: "#4a3626" }));
+  mast.position.set(0.3, 1.6, 0);
+  const sailShape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(-1.5, 0), new THREE.Vector2(0, 2.2)]);
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), new THREE.MeshStandardMaterial({ color: "#f4eee2", roughness: 0.9, side: THREE.DoubleSide }));
+  sail.position.set(0.3, 0.45, 0); // along the mast, sweeping aft
+  sail.rotation.y = 0.15;
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: "#ffd58a", toneMapped: false }));
+  lamp.position.set(-1.2, 0.6, 0);
+  boat.add(hull, bow, mast, sail, lamp);
+  group.add(boat);
+
   // a hedge along the edge of the front lawn, with a gap for the path
   const hedgeMat = new THREE.MeshStandardMaterial({ color: "#2c4f2c", roughness: 1 });
   for (const [x0, x1] of [[-13, -1.6], [1.6, 13]]) {
@@ -103,40 +239,12 @@ export function buildCalm(reduced: boolean): Side {
   tree.add(swing);
   group.add(tree);
 
-  // three wind turbines on the far ridge
-  const white = new THREE.MeshStandardMaterial({ color: "#e8ecef", roughness: 0.6 });
-  const rotors = [[-30, 60], [-12, 66], [22, 62]].map(([x, z]) => {
-    const t = new THREE.Group();
-    t.position.set(x, 0, z);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.45, 20, 8), white);
-    mast.position.y = 10;
-    const rotor = new THREE.Group();
-    rotor.position.set(0, 20, -0.5);
-    for (let i = 0; i < 3; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.12), white);
-      blade.position.y = 3.5;
-      const arm = new THREE.Group();
-      arm.rotation.z = (i * Math.PI * 2) / 3;
-      arm.add(blade);
-      rotor.add(arm);
-    }
-    t.add(mast, rotor);
-    group.add(t);
-    return rotor;
-  });
-
   // birds: two loose flocks of V shapes
   const birdGeo = new THREE.BufferGeometry();
   birdGeo.setAttribute("position", new THREE.Float32BufferAttribute([-0.45, 0.12, 0, 0, 0, 0, 0, 0, 0.12, 0.45, 0.12, 0, 0, 0, 0, 0, 0, 0.12], 3));
   const birdMat = new THREE.MeshBasicMaterial({ color: "#2a2a30", side: THREE.DoubleSide });
   const birds = new THREE.InstancedMesh(birdGeo, birdMat, 18);
   group.add(birds);
-
-  // a few delivery drones gliding slowly
-  const droneMat = new THREE.MeshStandardMaterial({ color: "#d9dde2", roughness: 0.5 });
-  const drones = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.22, 0.9), droneMat, 4);
-  const parcels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.35, 0.4), new THREE.MeshStandardMaterial({ color: "#b98b5a" }), 4);
-  group.add(drones, parcels);
 
   // slow white clouds over the hills: something to rest the eyes on (the chaos side's clouds are lit by fire)
   const puff = document.createElement("canvas");
@@ -147,20 +255,25 @@ export function buildCalm(reduced: boolean): Side {
   pgrad.addColorStop(1, "rgba(255,255,255,0)");
   pg.fillStyle = pgrad;
   pg.fillRect(0, 0, 64, 64);
-  const puffMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), color: "#ffffff", transparent: true, depthWrite: false, opacity: 0.7, fog: false });
-  const clouds = Array.from({ length: 8 }, (_, i) => {
-    const c = new THREE.Group();
-    for (let k = 0; k < 4; k++) {
-      const sp = new THREE.Sprite(puffMat);
+  const puffMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(puff), color: "#ffffff", transparent: true, depthWrite: false, opacity: 0.7, fog: false });
+  // 8 clouds of 4 puffs each, all one draw call; the puffs face the house
+  const puffs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateY(Math.PI), puffMat, 32);
+  group.add(puffs);
+  const clouds = Array.from({ length: 8 }, (_, i) => ({
+    x0: -90 + i * 23 + hash(44, i) * 10, y: 15 + hash(45, i) * 7, z: 50 + hash(46, i) * 25,
+    parts: Array.from({ length: 4 }, (_, k) => {
       const w = 9 + hash(40 + i, k) * 8;
-      sp.scale.set(w, w * 0.45, 1);
-      sp.position.set((k - 1.5) * 5 + hash(41 + i, k) * 3, hash(42 + i, k) * 2, hash(43 + i, k) * 3);
-      c.add(sp);
-    }
-    group.add(c);
-    return { c, x0: -90 + i * 23 + hash(44, i) * 10, y: 15 + hash(45, i) * 7, z: 50 + hash(46, i) * 25 };
-  });
-  const placeClouds = (t: number) => clouds.forEach((k) => k.c.position.set(((k.x0 + t * 0.25 + 90) % 180) - 90, k.y, k.z));
+      return { dx: (k - 1.5) * 5 + hash(41 + i, k) * 3, dy: hash(42 + i, k) * 2, dz: hash(43 + i, k) * 3, w };
+    }),
+  }));
+  const cm = new THREE.Matrix4(), cq = new THREE.Quaternion(), cs = new THREE.Vector3(), cp = new THREE.Vector3();
+  const placeClouds = (t: number) => {
+    clouds.forEach((k, i) => {
+      const x = ((k.x0 + t * 0.25 + 90) % 180) - 90;
+      k.parts.forEach((pt, j) => puffs.setMatrixAt(i * 4 + j, cm.compose(cp.set(x + pt.dx, k.y + pt.dy, k.z + pt.dz), cq, cs.set(pt.w, pt.w * 0.45, 1))));
+    });
+    puffs.instanceMatrix.needsUpdate = true;
+  };
   placeClouds(0);
 
   // fireflies over the hedge and the lake
@@ -195,15 +308,6 @@ export function buildCalm(reduced: boolean): Side {
       birds.setMatrixAt(i, m);
     }
     birds.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < 4; i++) {
-      const d = loopPath(100 + i, t, [0, 0, 26], [14, 28], [12, 20], 0.025);
-      m.compose(p.set(...d), q.identity(), s.set(1, 1, 1));
-      drones.setMatrixAt(i, m);
-      m.compose(p.set(d[0], d[1] - 0.35, d[2]), q.identity(), s.set(1, 1, 1));
-      parcels.setMatrixAt(i, m);
-    }
-    drones.instanceMatrix.needsUpdate = true;
-    parcels.instanceMatrix.needsUpdate = true;
   };
   place(0);
 
@@ -211,8 +315,11 @@ export function buildCalm(reduced: boolean): Side {
     group,
     update(t) {
       if (reduced) return;
+      time.value = t;
+      sails.rotation.z = -t * ((12 * 2 * Math.PI) / 60); // 12 rpm
+      boat.position.y = 0.05 * Math.sin((2 * Math.PI * t) / 3);
+      boat.rotation.z = 0.04 * Math.sin((2 * Math.PI * t) / 3 + 0.8);
       place(t);
-      rotors.forEach((r, i) => (r.rotation.z = t * 0.3 + i));
       placeClouds(t);
       // the swing tree breathes in the wind
       tree.rotation.z = Math.sin(t * 0.6) * 0.012;

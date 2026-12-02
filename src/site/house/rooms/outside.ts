@@ -80,15 +80,20 @@ function northGarden(r: () => number) {
 
   // flowers along the foot of the hedge: three clumps, three colours
   const flowerAt: [number, number, string][] = [[-2.4, -12.3, "#f2c14e"], [1.7, -12.35, "#e88aa6"], [3.4, -12.25, "#f4efe6"]];
-  flowerAt.forEach(([x, z, c]) => {
+  // all 27 petals are one draw call, coloured per petal
+  const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 6, 4), std("#ffffff", 0.7), flowerAt.length * 9);
+  const petal = new THREE.Color();
+  flowerAt.forEach(([x, z, c], k) => {
     const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), new THREE.MeshStandardMaterial({ color: "#3d6b37", roughness: 0.9, flatShading: true }));
     bush.position.set(x, 0.18, z);
     bush.scale.set(1.2, 0.7, 1);
     g.add(bush);
-    const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 6, 4), std(c, 0.7), 9);
-    for (let i = 0; i < 9; i++) petals.setMatrixAt(i, m.compose(p.set(x + (r() - 0.5) * 0.55, 0.3 + r() * 0.08, z + (r() - 0.5) * 0.35), q.identity(), s.set(1, 1, 1)));
-    g.add(petals);
+    for (let i = 0; i < 9; i++) {
+      petals.setMatrixAt(k * 9 + i, m.compose(p.set(x + (r() - 0.5) * 0.55, 0.3 + r() * 0.08, z + (r() - 0.5) * 0.35), q.identity(), s.set(1, 1, 1)));
+      petals.setColorAt(k * 9 + i, petal.set(c));
+    }
   });
+  g.add(petals);
 
   // two small trees, a maple and a pine, either side of the view
   const maple = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: "#8e4a2c", roughness: 0.9, flatShading: true }));

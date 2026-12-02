@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SWELLS, beamAngle, lightning, loopPath, pulse, scheduler, strikesBetween, swell, wave } from "./life";
+import { SWELLS, beamAngle, gust, sway, wind, lightning, loopPath, pulse, scheduler, strikesBetween, swell, wave } from "./life";
 import type { V3 } from "./kit";
 
 const centre: V3 = [0, 0, 30];
@@ -124,5 +124,28 @@ describe("beamAngle", () => {
   it("turns once every 10 s at a steady speed", () => {
     expect(beamAngle(10)).toBeCloseTo(beamAngle(0));
     expect(beamAngle(2.5)).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+describe("wind", () => {
+  it("leans no more than fully over", () => {
+    for (let x = -30; x <= 30; x += 1.3) for (let t = 0; t < 40; t += 0.17) expect(Math.abs(wind(x, 20, t))).toBeLessThanOrEqual(1);
+  });
+
+  it("carries gusts across the meadow at 3 m/s", () => {
+    // the gust pattern along x at t = 0 matches the pattern 3 m further on, 1 s later
+    let best = Infinity, bestShift = 0;
+    for (let shift = 0; shift <= 6; shift += 0.05) {
+      let err = 0;
+      for (let x = -20; x <= 20; x += 0.25) err += (gust(x, 0) - gust(x + shift, 1)) ** 2;
+      if (err < best) [best, bestShift] = [err, shift];
+    }
+    expect(Math.abs(bestShift - 3)).toBeLessThan(0.2);
+  });
+
+  it("sways back and forth once every 2 s (0.5 Hz)", () => {
+    // the sway (gusts aside) repeats every 2 s
+    for (let t = 0; t < 10; t += 0.37) expect(sway(t + 2)).toBeCloseTo(sway(t), 6);
+    expect(Math.abs(sway(0.5) - sway(0))).toBeGreaterThan(0.1);
   });
 });
