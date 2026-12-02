@@ -91,6 +91,7 @@ export function Home() {
   const [hover, setHover] = useState<{ label: string; blurb: string; x: number; y: number } | null>(null);
   const [card, setCard] = useState<{ title: string; text: string; page?: string; href?: string; cta?: string } | null>(null);
   const [touring, setTouring] = useState(false);
+  const [lost, setLost] = useState(false);
   const [map, setMap] = useState(false);
   const [playing, setPlaying] = useState(false);
   // how-to hint, until the visitor first touches the house
@@ -159,6 +160,7 @@ export function Home() {
     },
     onTour: setTouring,
     onRoom: setRoom,
+    onLost: () => setLost(true),
   };
 
   const go = (id: string) => {
@@ -191,6 +193,13 @@ export function Home() {
             <span className="house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</span>
             <span className="house-hint-touch">Walk with the stick, drag anywhere else to look. Tap the floor or a door sign to go there.</span>
           </p>
+        )}
+
+        {lost && (
+          <div className="house-lost" role="alert">
+            <p>The 3D view stopped.</p>
+            <button type="button" className="btn btn-brass" onClick={() => location.reload()}>Tap to reload</button>
+          </div>
         )}
 
         {card && !map && (

@@ -8,6 +8,8 @@ The house is the stoic **inner citadel**. Outside, the world is split:
 - in front, calm country;
 - behind, a distant war.
 
+> **Superseded for the north (2026-12-03, house polish):** the war is gone. The north side is now a storm at sea with a lighthouse holding steady on a headland (see `2026-12-03-house-polish-design.md`). Read "war" below as "the storm": same stoic meaning, the world you do not control. The mech, city, drone and wreck pictures no longer exist.
+
 Inside, everything is warm, lived-in and yours. A visit follows one arc:
 1. Arrive from the calm side.
 2. Pass through a narrow threshold into a tall, bright hall.
@@ -126,8 +128,8 @@ The arc is never explained. It's built into where things are, the way *Gone Home
 - Two north windows either side of the photo.
 
 **Window pictures:**
-- The west window frames the fallen mech burning on the horizon.
-- The east window frames a walking mech between the city towers.
+- The west window frames the lighthouse on its headland, beam sweeping.
+- The east window frames the open sea under the storm front, rain curtains hanging from it.
 - On the sills: a trailing plant (west) and a stack of meetup name badges (east).
 
 **Composition:** the photo is the focal point, with a wall washer above it. The windows are equal and symmetric, so the war reads as a backdrop and not the subject.
@@ -146,7 +148,7 @@ The arc is never explained. It's built into where things are, the way *Gone Home
 - The photography wall opposite, and big prints on the south wall.
 
 **Window picture:**
-- The north window, beside the desk, frames the drone swarm and searchlights over the city.
+- The north window, beside the desk, frames the storm over the sea, with lightning inside the clouds.
 - You work with the chaos at the edge of your vision and not in front of you. That's the stoic posture.
 - The sill holds a cactus and a coffee cup.
 
@@ -161,7 +163,7 @@ The arc is never explained. It's built into where things are, the way *Gone Home
 **What you see:**
 - A glass room with slim frames and a roofed deck edge.
 - In front, a peaceful garden: hedge, flowers, a small stone basin.
-- Beyond, the war, centred in the gap between the city towers: the clearest view of it in the house.
+- Beyond, the storm at sea, with the lighthouse in the middle pane: the clearest view of it in the house.
 - Two chairs face the glass, with a low table holding the letter and contact cards.
 
 **Composition:**
@@ -226,11 +228,11 @@ The arc is never explained. It's built into where things are, the way *Gone Home
 - Slow, repeating motion only: birds, turbine blades, the swing, fireflies.
 - Nothing points at the house. Nothing burns.
 
-### The chaos side (north)
+### The storm side (north)
 
-- Layered depth: the scorched plain (near the garden edge), then city towers as side wings on the north-east and north-west, then mechs and the burning wreck in the central gap, then the glow band and orange-lit cloud undersides.
-- Silhouettes stay darker than the sky in every preset. Fire is the brightest thing in the scene.
-- **Pacing:** at most 3 events at a time, gaps of 3–12 s. Nothing graphic, no sound, nothing comes closer than the garden's edge.
+- Layered depth: the clifftop (near the garden edge), then the sea with rolling swell and whitecaps, then the lighthouse on its headland to the north-west, then rain curtains and the storm front over the horizon.
+- The storm sky stays darker than the calm sky in every preset. The lighthouse lantern is the steady bright.
+- **Pacing:** lightning every 6–14 s at night, 18–30 s by day; the beam turns once every 10 s. Nothing graphic, no sound, nothing comes closer than the cliff edge.
 
 ## What changes in the build
 

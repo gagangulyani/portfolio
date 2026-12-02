@@ -19,8 +19,8 @@ function block(w: number, h: number, d: number, mat: THREE.Material, x: number, 
 
 /**
  * The garden beyond the glass room's north wall (x -2.5..2.5, z -9): a roofed cedar deck, a stone basin, stepping
- * stones to a gap in a low hedge, flowers, and two small trees that frame the war straight north without covering it.
- * Everything here stays under eye height in the middle, so the war on the horizon is always in full view.
+ * stones to a gap in a low hedge, flowers, and two small trees that frame the storm straight north without covering it.
+ * Everything here stays under eye height in the middle, so the storm on the horizon is always in full view.
  */
 function northGarden(r: () => number) {
   const g = new THREE.Group();

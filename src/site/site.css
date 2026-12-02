@@ -117,6 +117,11 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 @media (prefers-reduced-motion: no-preference) { .house-today { animation: today 6s ease both; } }
 @keyframes today { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
 
+.house-lost {
+  position: absolute; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: .9rem;
+  background: rgba(14,11,8,.88); color: var(--paper); text-align: center;
+}
+.house-lost p { margin: 0; font-size: 1.2rem; }
 .house-card {
   position: absolute; z-index: 2; left: 1rem; right: 1rem; bottom: 5.5rem;
   background: var(--paper); color: var(--ink); border-radius: 12px; padding: 1rem 1.15rem 1.1rem;

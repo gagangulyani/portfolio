@@ -24,6 +24,8 @@ type Callbacks = {
   onAction: (a: Action, label: string, blurb: string) => void;
   onTour: (on: boolean) => void;
   onRoom: (id: RoomId) => void;
+  /** The browser dropped the 3D context; the loop has stopped. */
+  onLost: () => void;
 };
 
 /** Seconds the tour waits at each stop. */
@@ -71,6 +73,7 @@ export class House {
   private isReady = false;
   private rays: ReturnType<typeof buildRays>;
   private running = false;
+  private lost = false;
   private visible = true;
   private onScreen = true;
   private cleanups: (() => void)[] = [];
@@ -113,6 +116,14 @@ export class House {
     r.domElement.style.position = "relative";
     host.appendChild(r.domElement);
     this.renderer = r;
+    // if the browser drops the 3D context (GPU reset, too many tabs), stop and say so; no silent rebuild
+    r.domElement.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.lost = true;
+      cancelAnimationFrame(this.raf);
+      this.running = false;
+      this.cb.onLost();
+    });
     // dev only: lets browser checks place the camera and switch the light
     if (import.meta.env.DEV) (window as unknown as { __house?: House }).__house = this;
 
@@ -744,7 +755,7 @@ export class House {
   }
 
   private updateRunning() {
-    const on = this.visible && this.onScreen;
+    const on = this.visible && this.onScreen && !this.lost;
     if (on === this.running) return;
     this.running = on;
     if (on) {

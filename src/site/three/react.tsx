@@ -37,6 +37,7 @@ export default function HouseCanvas({ className, api, callbacks, start }: HouseP
         onAction: (a, l, b) => cb.current.onAction(a, l, b),
         onTour: (on) => cb.current.onTour(on),
         onRoom: (r) => cb.current.onRoom(r),
+        onLost: () => cb.current.onLost(),
       }, start);
       // fade in once every room is compiled and the photos you see first are up
       const el = host.current;

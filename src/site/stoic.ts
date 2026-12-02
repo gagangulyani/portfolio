@@ -39,7 +39,7 @@ export const REMINDERS: Reminder[] = [
   { id: "change", ...MA, work: "Meditations 4.3", place: "Chalk on a studio panel", text: "The universe is transformation: life is opinion." },
   { id: "dyed", ...MA, work: "Meditations 5.16", place: "A sticker on a rooftop phone", text: "Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.", card: "The soul is dyed by the thoughts.", href: feed },
   { id: "above", ...MA, work: "Meditations 9.30", place: "The rooftop telescope", text: "Look down from above on the countless herds of men and their countless solemnities, and the infinitely varied voyagings in storms and calms…", card: "Look down from above." },
-  { id: "imagination", ...SE, work: "Letter 13", place: "The garden-room plate facing the war", text: "We suffer more often in imagination than in reality.", href: anxiety },
+  { id: "imagination", ...SE, work: "Letter 13", place: "The garden-room plate facing the storm", text: "We suffer more often in imagination than in reality.", href: anxiety },
   { id: "depart", ...MA, work: "Meditations 2.11", place: "The studio door", text: "Since it is possible that thou mayest depart from life this very moment, regulate every act and thought accordingly." },
 ];
 

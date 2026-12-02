@@ -135,7 +135,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
     pivot.rotation.z = (k - 1 + THREE.MathUtils.smoothstep(u, 0, 1)) * Math.PI;
   });
 
-  // --- "Up to you." under the windows that face the calm; "Not up to you." under those that face the war
+  // --- "Up to you." under the windows that face the calm; "Not up to you." under those that face the storm
   const power = byId("power");
   const under: [Room["id"], string, Face][] = [
     ["living", "Not up to you.", { pos: [-7.78, 0.37, -4.93], ry: 0 }], // beside the trailing plant
@@ -229,7 +229,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   add("studio", place(doorNote, { pos: [-2.58, UP + 1.5, -2.25], ry: -Math.PI / 2 }));
   remind(ctx, doorNote, depart);
 
-  // --- garden room: a plate on the ledge at the foot of the glass, facing you as you face the war
+  // --- garden room: a plate on the ledge at the foot of the glass, facing you as you face the storm
   const imagination = byId("imagination");
   const gp = plate(imagination.text, 0.6, 0.09, 0.03);
   add("contact", place(gp, { pos: [0, 0.33, -8.76], ry: 0, rx: -0.5 }));
@@ -259,7 +259,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   } else add("mosh", place(sticker, { pos: [7.3, UP + 1.2, -3.9], ry: 0 }));
   remind(ctx, sticker, dyed);
 
-  // --- rooftop: the telescope at the north parapet. Tap it and it turns slowly from the war to the calm and back
+  // --- rooftop: the telescope at the north parapet. Tap it and it turns slowly from the storm to the calm and back
   const scope = new THREE.Group();
   const legs = M.std("#2a2420", 0.6);
   for (let i = 0; i < 3; i++) {
@@ -279,7 +279,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   const sp = plate(above.card!, 0.3, 0.06, 0.03);
   // the plate sits on the parapet's inner face just beside the telescope, clear of its legs
   add("mosh", place(sp, { pos: [7.45, UP + 0.85, -4.93], ry: 0 }));
-  // facing north (the war) at rest; a tap sends it round to the calm, and it comes back on its own
+  // facing north (the storm) at rest; a tap sends it round to the calm, and it comes back on its own
   let goal = 0;
   let back = 0;
   const turn = () => {
