@@ -58,3 +58,13 @@ export class Sharpness {
     return next;
   }
 }
+
+/**
+ * Which tour stop you are at: the one you were last sent to if you are still where it put you (on a phone that is
+ * a step back from the stop itself), else any stop you stand on, else -1.
+ */
+export function stopAt(pos: V3, stops: V3[], sent: { i: number; at: V3 } | null): number {
+  const near = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.3;
+  if (sent && near(pos, sent.at)) return sent.i;
+  return stops.findIndex((s) => near(pos, s));
+}

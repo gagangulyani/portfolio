@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Sharpness, fovFor, phoneSpot } from "./view";
+import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
 
 const hFov = (v: number, aspect: number) => (2 * Math.atan(Math.tan((v * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
@@ -73,5 +73,17 @@ describe("Sharpness", () => {
     expect(s.ratio).toBe(1);
     let t = 0;
     for (let k = 0; k < 4; k++, t += 2100) expect(feed(s, 8, t)).toEqual([]);
+  });
+});
+
+describe("stopAt", () => {
+  const stops: [number, number, number][] = [[0, 1.62, 2], [5, 1.62, -2], [-5, 1.62, -2]];
+  it("finds the stop you stand on", () => {
+    expect(stopAt([5.1, 1.62, -2], stops, null)).toBe(1);
+    expect(stopAt([2, 1.62, 0], stops, null)).toBe(-1);
+  });
+  it("knows the stop you were sent to, even stepped back from it on a phone", () => {
+    expect(stopAt([-5, 1.62, -1.2], stops, { i: 2, at: [-5, 1.62, -1.2] })).toBe(2);
+    expect(stopAt([0, 1.62, -0.5], stops, { i: 2, at: [-5, 1.62, -1.2] })).toBe(-1); // walked away since
   });
 });

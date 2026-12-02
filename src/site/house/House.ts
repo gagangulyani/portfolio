@@ -5,7 +5,7 @@ import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import type { V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
-import { Sharpness, fovFor, phoneSpot } from "./view";
+import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
@@ -89,6 +89,8 @@ export class House {
   // tour
   private touring = false;
   private tourIndex = -1;
+  /** The stop you were last sent to, and where that put you (a step back from it on a phone). */
+  private sent: { i: number; at: V3 } | null = null;
   private dwell = 0;
 
   // pointer
@@ -375,13 +377,13 @@ export class House {
     const pos = phoneSpot(s.pos, s.yaw, a, standsIn(s.room, feet));
     this.routeTo(new THREE.Vector3(...pos), s.yaw, s.pitch);
     this.arriveSpot = s;
+    this.sent = { i: spots.indexOf(s), at: pos };
   }
 
   startTour() {
     this.touring = true;
     this.cb.onTour(true);
-    const here = spots.findIndex((s) => this.pos.distanceTo(new THREE.Vector3(...s.pos)) < 0.3);
-    this.tourIndex = here >= 0 ? here : -1;
+    this.tourIndex = this.here();
     this.tourNext();
   }
 
@@ -392,11 +394,15 @@ export class House {
   }
 
   step(dir: 1 | -1) {
-    const here = spots.findIndex((s) => this.pos.distanceTo(new THREE.Vector3(...s.pos)) < 0.3);
+    const here = this.here();
     const base = here >= 0 ? here : this.tourIndex;
     const i = (base + dir + spots.length) % spots.length;
     this.tourIndex = i;
     this.goSpot(spots[i].id);
+  }
+
+  private here() {
+    return stopAt([this.pos.x, this.pos.y, this.pos.z], spots.map((s) => s.pos), this.sent);
   }
 
   /** Share of the tour's wait left at this stop: 1 while walking or just arrived, 0 when it moves on. */
