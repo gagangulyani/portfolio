@@ -51,15 +51,19 @@ export function buildOutside() {
   });
   group.add(trunk, crown);
 
-  // city skyline on the north horizon (the south is open country)
-  const count = 26;
+  // a low city skyline to the north-east and north-west (the south is open country), with a clear gap
+  // straight north so the war on the horizon shows through
+  const count = 22;
   const winTex = windowsTexture();
   const cityMat = new THREE.MeshStandardMaterial({ color: "#1a1f2b", roughness: 0.9, emissive: "#ffffff", emissiveMap: winTex, emissiveIntensity: 0 });
   const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, count);
   for (let i = 0; i < count; i++) {
-    const a = Math.PI / 2 - 0.35 + (i / (count - 1)) * (Math.PI + 0.7) + r() * 0.05;
+    const half = i < count / 2 ? 0 : 1;
+    const u = (i % (count / 2)) / (count / 2 - 1);
+    // west arc from 100° to 155°, east arc from 205° to 260° (180° is straight north)
+    const a = THREE.MathUtils.degToRad(half ? 205 + u * 55 : 100 + u * 55) + r() * 0.04;
     const rad = 28 + r() * 6;
-    const h = 6 + r() * 16;
+    const h = 4 + r() * 9;
     const w = 2.5 + r() * 3;
     city.setMatrixAt(i, m.compose(p.set(Math.sin(a) * rad, h / 2 - 0.05, Math.cos(a) * rad), q.setFromEuler(new THREE.Euler(0, a, 0)), s.set(w, h, w)));
   }
@@ -84,7 +88,7 @@ export function buildOutside() {
     group,
     onPreset(pr: Preset) {
       cityMat.emissiveIntensity = pr.cityLights * 1.4;
-      cityMat.color.set(pr.skyHorizon).multiplyScalar(0.35);
+      cityMat.color.set(pr.skyHorizon).multiplyScalar(0.18);
       starMat.opacity = pr.stars;
       stars.visible = pr.stars > 0.01;
     },

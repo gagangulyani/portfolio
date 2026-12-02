@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loopPath, pulse } from "./life";
+import { chaosDroneAt, loopPath, pulse, scheduler } from "./life";
 import type { V3 } from "./kit";
 
 const centre: V3 = [0, 0, 30];
@@ -37,5 +37,37 @@ describe("pulse", () => {
     }
     expect(above / n).toBeGreaterThan(0.04);
     expect(above / n).toBeLessThan(0.25);
+  });
+});
+
+describe("scheduler", () => {
+  it("keeps it calm: at most 3 at once, something every 15 s", () => {
+    const active = scheduler(5, 3, [3, 12]);
+    let lastStart = 0;
+    let prev = new Set<number>();
+    for (let t = 0; t <= 900; t += 0.1) {
+      const now = active(t);
+      expect(now.length).toBeLessThanOrEqual(3);
+      for (const id of now) if (!prev.has(id)) lastStart = t;
+      expect(t - lastStart, `t=${t.toFixed(1)}`).toBeLessThan(15);
+      prev = new Set(now);
+    }
+  });
+  it("each event knows its own progress", () => {
+    const at = scheduler(5, 3, [3, 12]);
+    const seen = new Set<number>();
+    for (let t = 0; t <= 300; t += 0.1) at(t).forEach((id) => seen.add(id));
+    expect(seen.size).toBeGreaterThan(20);
+  });
+});
+
+describe("chaos drones", () => {
+  it("never cross the garden edge", () => {
+    for (let seed = 0; seed < 24; seed++)
+      for (let t = 0; t <= 600; t += 0.5) {
+        const [x, , z] = chaosDroneAt(seed, t);
+        expect(z).toBeLessThanOrEqual(-12);
+        expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(14);
+      }
   });
 });

@@ -9,6 +9,7 @@ import { Sharpness, fovFor, phoneSpot } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
+import { buildChaos } from "./rooms/chaos";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -85,6 +86,8 @@ export class House {
     r.domElement.style.position = "relative";
     host.appendChild(r.domElement);
     this.renderer = r;
+    // dev only: lets browser checks place the camera and switch the light
+    if (import.meta.env.DEV) (window as unknown as { __house?: House }).__house = this;
 
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -97,7 +100,10 @@ export class House {
     const outside = buildOutside();
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
-    this.sides = [buildCalm(this.reduce)];
+    this.sides = [buildCalm(this.reduce), buildChaos(this.reduce)];
+    // haze in the horizon colour: far layers fade and feel quiet; rooms are all closer than 30 m
+    this.scene.fog = new THREE.Fog("#000", 30, 140);
+    this.daylight.onChange((p) => (this.scene.fog as THREE.Fog).color.set(p.skyHorizon));
     this.sides.forEach((side) => {
       this.scene.add(side.group);
       this.daylight.onChange((p) => side.onPreset(p));

@@ -36,3 +36,45 @@ export function pulse(seed: number, t: number, every: [number, number], length: 
   }
   return 0;
 }
+
+export type Scheduled = ((t: number) => number[]) & { event(id: number): { start: number; length: number; kind: number } };
+
+/**
+ * Rare events with calm pacing: a new one starts every `gap` seconds (random within the range), each lasting 2-4 s,
+ * and no more than `max` run at once (a start waits for a free slot). Returns the ids active at time t;
+ * `event(id)` gives its start, length and a 0..1 `kind` for picking what it is.
+ */
+export function scheduler(seed: number, max: number, gap: [number, number]): Scheduled {
+  const events: { start: number; length: number; kind: number }[] = [];
+  let next = hash(seed, 0) * gap[0];
+  const grow = (until: number) => {
+    while (next <= until + 4) {
+      const k = events.length;
+      let start = next;
+      // wait for a free slot
+      const busy = () => events.filter((e) => e.start <= start && start < e.start + e.length);
+      while (busy().length >= max) start = Math.min(...busy().map((e) => e.start + e.length));
+      events.push({ start, length: 2 + hash(seed, k * 3 + 1) * 2, kind: hash(seed, k * 3 + 2) });
+      next = start + gap[0] + hash(seed, k * 3 + 3) * (gap[1] - gap[0]);
+    }
+  };
+  const fn = ((t: number) => {
+    grow(t);
+    const out: number[] = [];
+    for (let i = events.length - 1; i >= 0 && events[i].start > t - 5; i--) {
+      const e = events[i];
+      if (e.start <= t && t < e.start + e.length) out.push(i);
+    }
+    return out;
+  }) as Scheduled;
+  fn.event = (id) => events[id];
+  return fn;
+}
+
+/** Where chaos drone `seed` is: swarming over the north, never past the garden's edge (z = -12). */
+export const CHAOS_DRONES = { centre: [0, 0, -46] as V3, radius: [6, 18] as [number, number], height: [12, 28] as [number, number], speed: 0.04 };
+export function chaosDroneAt(seed: number, t: number): V3 {
+  const flock = seed % 3;
+  const centre: V3 = [CHAOS_DRONES.centre[0] + (flock - 1) * 6, 0, CHAOS_DRONES.centre[2] - flock * 3];
+  return loopPath(seed + 200, t, centre, CHAOS_DRONES.radius, CHAOS_DRONES.height, CHAOS_DRONES.speed);
+}
