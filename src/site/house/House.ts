@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
-import { photos, tickPhotos, type V3 } from "./kit";
+import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
 import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
@@ -74,6 +74,7 @@ export class House {
   private rays: ReturnType<typeof buildRays>;
   private running = false;
   private lost = false;
+  private photoOwner: PhotoOwner;
   private visible = true;
   private onScreen = true;
   private cleanups: (() => void)[] = [];
@@ -116,6 +117,9 @@ export class House {
     r.domElement.style.position = "relative";
     host.appendChild(r.domElement);
     this.renderer = r;
+    // every photo made while the house builds is this house's: uploaded to its GPU, faded up by its loop
+    this.photoOwner = photoOwner((t) => r.initTexture(t), window.matchMedia?.("(pointer: coarse)").matches ? 1024 : 2048);
+    photos.owner = this.photoOwner;
     // if the browser drops the 3D context (GPU reset, too many tabs), stop and say so; no silent rebuild
     r.domElement.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
@@ -150,6 +154,7 @@ export class House {
 
     const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
+    photos.owner = photos.plain;
     ctx.windows.forEach((w) => this.daylight.addWindow(w));
     // sun rays through the same windows, aimed at the same floor patches
     const rays = buildRays(ctx.windows, this.reduce);
@@ -190,8 +195,6 @@ export class House {
     this.hitTargets = this.rooms.map((r) => r.group);
 
     // photos are uploaded the moment they decode; phones keep them smaller
-    photos.upload = (t) => r.initTexture(t);
-    photos.max = window.matchMedia?.("(pointer: coarse)").matches ? 1024 : 2048;
     const groundFloor = this.queuePhotos();
     // compile every room's materials now, behind the fade-in, so no room stutters the first time you see it
     const shown = this.rooms.map((x) => x.group.visible);
@@ -778,7 +781,7 @@ export class House {
     const t = this.clock.elapsedTime;
     // the intro walk waits until the house is ready and showing
     if (this.isReady) this.walk(dt);
-    tickPhotos(t);
+    tickPhotos(this.photoOwner, t);
 
     // tour dwell
     if (this.touring && !this.path.length && !this.arriveSpot && this.dwell > 0) {
@@ -834,6 +837,7 @@ export class House {
   }
 
   dispose() {
+    this.photoOwner.disposed = true;
     cancelAnimationFrame(this.raf);
     this.running = false;
     this.cleanups.forEach((c) => c());

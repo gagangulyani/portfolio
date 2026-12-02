@@ -71,11 +71,20 @@ export function contactShadow(w: number, d: number, pos: V3, parent: THREE.Objec
 /** A plane that shows a photo, cropped to cover, loaded when `load()` is called. Resolves once it shows (or failed). */
 export type Lazy = { load: () => Promise<void> };
 
+type Fade = { mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial; from: THREE.Color; at: number };
 /**
- * Set by the house: `upload` sends a texture to the GPU at once (so the first frame that shows it doesn't stall),
- * `max` caps a photo's long side in pixels (phones keep less in memory).
+ * Who a photo belongs to, fixed when the photo is made. A house owns its photos: `upload` sends each texture to its
+ * GPU at once (so the first frame that shows it doesn't stall), `max` caps the long side in pixels (phones keep
+ * less), and they fade up through its `tickPhotos`. Once `disposed`, late arrivals upload nothing. Photos made
+ * outside a house (the page-header minis) use `plain`: no upload hook, no fade, full colour on arrival.
  */
-export const photos = { upload: (_t: THREE.Texture) => {}, max: 2048 };
+export type PhotoOwner = { upload: (t: THREE.Texture) => void; max: number; fade: boolean; fading: Fade[]; disposed: boolean };
+export function photoOwner(upload: (t: THREE.Texture) => void, max: number): PhotoOwner {
+  return { upload, max, fade: true, fading: [], disposed: false };
+}
+const plain: PhotoOwner = { upload: () => {}, max: 2048, fade: false, fading: [], disposed: false };
+/** The owner new photos take; a house sets it while it builds its rooms and puts `plain` back after. */
+export const photos: { owner: PhotoOwner; plain: PhotoOwner } = { owner: plain, plain };
 // every photo material starts with this map, so a photo arriving later never changes the shader
 let blank: THREE.DataTexture | null = null;
 function blankMap() {
@@ -86,10 +95,10 @@ function blankMap() {
   }
   return blank;
 }
-const fading: { mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial; from: THREE.Color; at: number }[] = [];
 const WHITE = new THREE.Color("#ffffff");
 /** Ease arrived photos up from their placeholder tone; call once a frame with the time in seconds. */
-export function tickPhotos(now: number) {
+export function tickPhotos(owner: PhotoOwner, now: number) {
+  const fading = owner.fading;
   for (let i = fading.length - 1; i >= 0; i--) {
     const f = fading[i];
     if (f.at < 0) f.at = now; // starts on the first frame after it arrived
@@ -101,6 +110,7 @@ export function tickPhotos(now: number) {
 
 export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts: { emissive?: boolean } = {}) {
   const map = blankMap();
+  const owner = photos.owner;
   const mat = opts.emissive
     ? new THREE.MeshBasicMaterial({ color: "#222", map, toneMapped: false })
     : new THREE.MeshStandardMaterial({ color: "#2a2520", map, roughness: 0.55 });
@@ -125,7 +135,8 @@ export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts
       })),
   });
   const show = (img: HTMLImageElement) => {
-    const [cw, ch] = fitSize(img.naturalWidth, img.naturalHeight, photos.max);
+    if (owner.disposed) return; // its house is gone: make no texture nobody will free
+    const [cw, ch] = fitSize(img.naturalWidth, img.naturalHeight, owner.max);
     const canvas = document.createElement("canvas");
     canvas.width = cw;
     canvas.height = ch;
@@ -142,9 +153,10 @@ export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts
     }
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    photos.upload(tex);
+    owner.upload(tex);
     mat.map = tex;
-    fading.push({ mat, from: mat.color.clone(), at: -1 });
+    if (owner.fade) owner.fading.push({ mat, from: mat.color.clone(), at: -1 });
+    else mat.color.copy(WHITE);
   };
   return mesh;
 }

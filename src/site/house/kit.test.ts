@@ -1,30 +1,80 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { photoPlane, type Lazy } from "./kit";
+import { photoOwner, photoPlane, photos, tickPhotos, type Lazy } from "./kit";
+import type * as THREE from "three";
+
+/** A fake Image whose decode() resolves, and a fake canvas, so photoPlane runs in node. */
+function stubBrowser(made: { crossOrigin: string | null }[] = []) {
+  vi.stubGlobal(
+    "Image",
+    class {
+      crossOrigin: string | null = null;
+      src = "";
+      decoding = "";
+      naturalWidth = 400;
+      naturalHeight = 300;
+      constructor() {
+        made.push(this);
+      }
+      decode() {
+        return Promise.resolve();
+      }
+    },
+  );
+  vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }) }) });
+}
+
+const colorOf = (m: THREE.Mesh) => (m.material as THREE.MeshStandardMaterial).color.getHexString();
 
 describe("photoPlane", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("asks for photos with CORS, so a photo from another site can go on the GPU", () => {
+  it("asks for photos with CORS, so a photo from another site can go on the GPU", async () => {
     // without crossOrigin the canvas it is drawn into is tainted and WebGL refuses it: the frame stays black
-    const made: { crossOrigin: string | null; src: string }[] = [];
-    vi.stubGlobal(
-      "Image",
-      class {
-        crossOrigin: string | null = null;
-        src = "";
-        decoding = "";
-        constructor() {
-          made.push(this);
-        }
-        decode() {
-          return new Promise<void>(() => {});
-        }
-      },
-    );
+    const made: { crossOrigin: string | null }[] = [];
+    stubBrowser(made);
     const lazy: Lazy[] = [];
     photoPlane("https://images.unsplash.com/photo-1?w=700", 1, 1, lazy);
-    lazy[0].load();
+    await lazy[0].load();
     expect(made).toHaveLength(1);
     expect(made[0].crossOrigin).toBe("anonymous");
+  });
+
+  it("shows a photo made outside any house at full colour at once (the page-header minis run no fade loop)", async () => {
+    stubBrowser();
+    const lazy: Lazy[] = [];
+    const m = photoPlane("/a.jpg", 1, 1, lazy);
+    await lazy[0].load();
+    expect((m.material as THREE.MeshStandardMaterial).map?.image).toBeTruthy();
+    expect(colorOf(m)).toBe("ffffff");
+  });
+
+  it("fades a house's photo up through that house's own tick", async () => {
+    stubBrowser();
+    const uploads: unknown[] = [];
+    const owner = photoOwner((t) => uploads.push(t), 1024);
+    photos.owner = owner;
+    const lazy: Lazy[] = [];
+    const m = photoPlane("/a.jpg", 1, 1, lazy);
+    photos.owner = photos.plain;
+    await lazy[0].load();
+    expect(uploads).toHaveLength(1);
+    expect(colorOf(m)).not.toBe("ffffff");
+    tickPhotos(owner, 10);
+    tickPhotos(owner, 11);
+    expect(colorOf(m)).toBe("ffffff");
+  });
+
+  it("uploads nothing for a photo that arrives after its house is gone", async () => {
+    stubBrowser();
+    const uploads: unknown[] = [];
+    const owner = photoOwner((t) => uploads.push(t), 1024);
+    photos.owner = owner;
+    const lazy: Lazy[] = [];
+    const m = photoPlane("/a.jpg", 1, 1, lazy);
+    photos.owner = photos.plain;
+    owner.disposed = true;
+    await lazy[0].load();
+    expect(uploads).toHaveLength(0);
+    expect(((m.material as THREE.MeshStandardMaterial).map?.image as { width: number }).width).toBe(1); // still the placeholder
   });
 });
