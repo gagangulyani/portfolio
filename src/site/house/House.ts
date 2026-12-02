@@ -28,6 +28,16 @@ type Callbacks = {
 const DWELL = 7;
 export type View = { pos: V3; yaw: number; pitch: number; room: RoomId };
 
+export const LIGHT_KEY = "house-light";
+export function readLightMode(): LightMode {
+  try {
+    const v = localStorage.getItem(LIGHT_KEY);
+    return v === "morning" || v === "golden" || v === "night" ? v : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export class House {
@@ -94,7 +104,8 @@ export class House {
     this.scene.environmentIntensity = 0.22;
     pmrem.dispose();
     // outside light: sky, sun or moon, sky light, window patches; follows the visitor's clock unless they pick one
-    const asked = new URLSearchParams(window.location.search).get("light");
+    // the visitor's saved choice (or ?light= for checks) applies at once, with no fade
+    const asked = new URLSearchParams(window.location.search).get("light") ?? readLightMode();
     this.lightMode = asked === "morning" || asked === "golden" || asked === "night" ? asked : "auto";
     this.daylight = new Daylight(this.scene, r, presetFor(this.lightMode, new Date()));
     const outside = buildOutside();

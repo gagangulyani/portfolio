@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Volume2, VolumeX } from "lucide-react";
+import { Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
 import { PageHead, VIEW_KEY } from "./Layout";
 import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
-import type { House, View } from "./house/House";
+import { LIGHT_KEY, readLightMode, type House, type View } from "./house/House";
+import { nextMode, type LightMode } from "./house/daylight";
 import type { Action, RoomId, Spot } from "./house/rooms";
 
 const HouseCanvas = lazy(() => import("./three/react"));
@@ -52,6 +53,8 @@ function Stick({ api }: { api: MutableRefObject<House | null> }) {
   );
 }
 
+const LIGHT_NAME: Record<LightMode, string> = { auto: "Auto", morning: "Morning", golden: "Golden hour", night: "Night" };
+
 // ---------------- Home ----------------
 export function Home() {
   const api = useRef<House | null>(null);
@@ -74,6 +77,24 @@ export function Home() {
   // how-to hint, until the visitor first touches the house
   const [hint, setHint] = useState(true);
   const bar = useRef<HTMLElement>(null);
+  // outside light: Auto follows the visitor's clock; the choice is kept on this device
+  const [light, setLight] = useState<LightMode>(readLightMode);
+  const changeLight = () => {
+    const m = nextMode(light);
+    setLight(m);
+    try {
+      localStorage.setItem(LIGHT_KEY, m);
+    } catch {
+      // private mode: the choice lasts for this visit only
+    }
+    api.current?.setLightMode(m);
+  };
+  // on Auto, follow the clock as it passes from morning to golden hour to night
+  useEffect(() => {
+    if (light !== "auto") return;
+    const id = window.setInterval(() => api.current?.setLightMode("auto"), 60_000);
+    return () => window.clearInterval(id);
+  }, [light]);
 
   // while touring, the card's bar shows how long until the next stop (read straight from the house, no re-renders)
   useEffect(() => {
@@ -193,6 +214,9 @@ export function Home() {
           <button type="button" className="btn btn-line btn-beat" aria-pressed={playing} aria-label={playing ? "Stop the beat" : "Play a beat"} onClick={toggleBeat}>
             {playing ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
             <span className="wide" aria-hidden="true">{playing ? "Stop the beat" : "Play a beat"}</span>
+          </button>
+          <button type="button" className="btn btn-line btn-icon btn-light" aria-label={`Light: ${LIGHT_NAME[light]}. Tap to change`} title={`Light: ${LIGHT_NAME[light]}. Tap to change`} onClick={changeLight}>
+            {light === "auto" ? <SunMoon size={18} aria-hidden="true" /> : light === "morning" ? <Sun size={18} aria-hidden="true" /> : light === "golden" ? <Sunset size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
           </button>
         </div>
       </section>
