@@ -174,8 +174,8 @@ export function buildChaos(reduced: boolean): Side {
   // --- smoke: soft columns that lean with the wind
   const smokeTex = softTexture("rgba(255,255,255,0.9)", "rgba(255,255,255,0)");
   const smokeMat = new THREE.SpriteMaterial({ map: smokeTex, color: "#2a2628", transparent: true, depthWrite: false, opacity: 0.6 });
-  const smoke = fireSites.slice(0, 6).flatMap((s, c) =>
-    [0, 1, 2, 3, 4].map((k) => {
+  const smoke = fireSites.slice(0, 4).flatMap((s, c) =>
+    [0, 1, 2].map((k) => {
       const sp = new THREE.Sprite(smokeMat);
       group.add(sp);
       return { sp, c, k, base: s.pos };
@@ -183,10 +183,10 @@ export function buildChaos(reduced: boolean): Side {
   );
   const placeSmoke = (t: number) =>
     smoke.forEach(({ sp, c, k, base }) => {
-      const life = (t * 0.025 + k / 5 + hash(c, 3)) % 1;
+      const life = (t * 0.025 + k / 3 + hash(c, 3)) % 1;
       const h = 6 + life * 34;
       sp.position.set(base[0] + life * life * 14, base[1] + h, base[2] - life * 4);
-      sp.scale.setScalar(5 + life * 16);
+      sp.scale.setScalar(7 + life * 20); // three big puffs a column: each sprite is a draw call on a phone
     });
 
   // --- events: soft flashes, tracer arcs, missile trails
@@ -232,9 +232,10 @@ export function buildChaos(reduced: boolean): Side {
   // --- clouds, their undersides lit orange by the fires
   const cloudTex = softTexture("rgba(255,255,255,0.85)", "rgba(255,255,255,0)");
   const cloudMat = new THREE.SpriteMaterial({ map: cloudTex, color: "#55505a", transparent: true, depthWrite: false, opacity: 0.55, fog: false });
-  const clouds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => {
+  // six wide banks rather than ten: each sprite is a draw call on a phone
+  const clouds = [0, 1, 2, 3, 4, 5].map((i) => {
     const sp = new THREE.Sprite(cloudMat);
-    sp.scale.set(28 + hash(i, 1) * 20, 7 + hash(i, 2) * 5, 1);
+    sp.scale.set(38 + hash(i, 1) * 24, 8 + hash(i, 2) * 5, 1);
     group.add(sp);
     return { sp, x0: -70 + hash(i, 3) * 140, y: 30 + hash(i, 4) * 12, z: -40 - hash(i, 5) * 30 };
   });

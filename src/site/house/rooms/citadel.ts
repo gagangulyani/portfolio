@@ -80,6 +80,7 @@ function plate(text: string, w: number, h: number, size = 0.045) {
 }
 
 export function placeReminders(ctx: Ctx, rooms: Room[]) {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const room = (id: Room["id"]) => rooms.find((r) => r.id === id)!;
   const add = (id: Room["id"], o: THREE.Object3D) => room(id).group.add(o);
   const chain = (id: Room["id"], fn: (t: number, dt: number) => void) => {
@@ -130,7 +131,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   chain("hall", (t) => {
     // a 1.5 s turn every 240 s
     const k = Math.floor(t / 240);
-    const u = THREE.MathUtils.clamp((t - k * 240) / 1.5, 0, 1);
+    const u = reduce ? 1 : THREE.MathUtils.clamp((t - k * 240) / 1.5, 0, 1);
     pivot.rotation.z = (k - 1 + THREE.MathUtils.smoothstep(u, 0, 1)) * Math.PI;
   });
 
@@ -292,7 +293,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
       back -= dt;
       if (back <= 0) goal = 0;
     }
-    const step = (Math.PI / 6) * dt;
+    const step = reduce ? Math.PI : (Math.PI / 6) * dt;
     head.rotation.y += THREE.MathUtils.clamp(goal - head.rotation.y, -step, step);
   });
 }

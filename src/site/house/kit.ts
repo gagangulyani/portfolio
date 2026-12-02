@@ -73,6 +73,7 @@ export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts
   const mat = opts.emissive
     ? new THREE.MeshBasicMaterial({ color: "#222", toneMapped: false })
     : new THREE.MeshStandardMaterial({ color: "#2a2520", roughness: 0.55 });
+  mat.userData.lazy = true; // its photo arrives later: never stand in for a look-alike material
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   let done: Promise<void> | null = null;
   lazy.push({

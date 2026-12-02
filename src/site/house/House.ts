@@ -10,6 +10,7 @@ import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
 import { buildChaos } from "./rooms/chaos";
+import { mergeStatic } from "./bake";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -26,6 +27,8 @@ type Callbacks = {
 
 /** Seconds the tour waits at each stop. */
 const DWELL = 7;
+/** Props smaller than this radius (m) are drawn only in their own room. */
+const DETAIL = 0.45;
 export type View = { pos: V3; yaw: number; pitch: number; room: RoomId };
 
 export const LIGHT_KEY = "house-light";
@@ -36,6 +39,15 @@ export function readLightMode(): LightMode {
   } catch {
     return "auto";
   }
+}
+
+/** What a material looks like: two that match draw the same. With `full`, also what presets may change. */
+function look(m: THREE.Material, full: boolean) {
+  const x = m as THREE.MeshStandardMaterial & THREE.MeshBasicMaterial;
+  const parts: unknown[] = [m.type, x.color?.getHexString(), x.emissive?.getHexString(), x.emissiveIntensity, x.roughness, x.metalness];
+  parts.push(x.map?.uuid, m.side, m.opacity, m.toneMapped, x.flatShading, m.vertexColors, x.fog, m.depthWrite, m.blending);
+  if (full) parts.push(m.visible, x.map?.offset.x, x.map?.offset.y);
+  return parts.join("|");
 }
 
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -122,12 +134,25 @@ export class House {
 
     const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
+    // Small props (books, cups, plates, bulbs) go on their room's own layer, drawn only while you are in that
+    // room. Through an arch they are a few pixels; on a phone they are most of the draw calls.
+    const v = new THREE.Vector3();
+    this.rooms.forEach((r, i) => {
+      r.group.updateMatrixWorld(true);
+      r.group.traverse((o) => {
+        if (!(o as THREE.Mesh).isMesh) return;
+        const m = o as THREE.Mesh;
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        o.getWorldScale(v);
+        if (m.geometry.boundingSphere!.radius * Math.max(v.x, v.y, v.z) < DETAIL) o.layers.set(1 + i);
+      });
+    });
     ctx.windows.forEach((w) => this.daylight.addWindow(w));
     this.rooms.forEach((room) => room.onPreset && this.daylight.onChange((p) => room.onPreset!(p)));
     if (ctx.live) this.mountLive(ctx.live);
     // A fixed pool of lights, moved to wherever you are. Keeping the count constant avoids shader recompiles,
     // and lighting only nearby rooms keeps phones fast.
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 5; i++) {
       const pl = new THREE.PointLight("#fff", 0, 1, 1.4);
       this.pool.push(pl);
       this.scene.add(pl);
@@ -150,6 +175,7 @@ export class House {
     this.porch = { pos: [0, 2.9, 4.4], color: "#ffcf94", intensity: 6, distance: 7 };
 
     this.hots.forEach((h, i) => h.obj.traverse((o) => (o.userData.hot = i)));
+    this.bake([...this.rooms.map((r) => r.group), ...this.sides.map((s) => s.group), outside.group], ctx.live?.hole);
     this.scene.traverse((o) => {
       if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine) o.raycast = () => {};
     });
@@ -254,6 +280,9 @@ export class House {
       if (d && d.a > 0.01 && i > 0) show.add(r.id);
     });
     this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
+    this.camera.layers.set(0);
+    this.camera.layers.enable(1 + this.rooms.findIndex((r) => r.id === this.room));
+    this.ray.layers.mask = this.camera.layers.mask;
     const key = [...show].sort().join() + Math.round(this.pos.x) + Math.round(this.pos.z) + Math.round(this.pos.y);
     if (key === this.litKey) return;
     this.litKey = key;
@@ -275,6 +304,65 @@ export class House {
       pl.intensity = l.intensity * this.daylight.current.lamps;
       pl.distance = l.distance;
     });
+  }
+
+  /**
+   * Merge everything that never moves into one mesh per material, room by room. What moves is found by running
+   * every room's animation at several moments (with the beat on) and every light preset, and seeing which meshes
+   * moved, blinked or swapped material. Those, plus tappable things, doors and the live screen, stay as they are.
+   */
+  private bake(roots: THREE.Object3D[], live?: THREE.Object3D) {
+    const moved = new Set<THREE.Object3D>();
+    const changed = new Set<THREE.Material>();
+    const state = (o: THREE.Object3D, root: THREE.Object3D) => {
+      let shown = "";
+      for (let p: THREE.Object3D | null = o; p && p !== root; p = p.parent) shown += p.visible ? 1 : 0;
+      return o.matrixWorld.elements.map((e) => e.toFixed(4)).join() + shown + ((o as THREE.Mesh).material as THREE.Material).uuid;
+    };
+    const snap = () => {
+      const m = new Map<THREE.Object3D, string>();
+      const mats = new Map<THREE.Material, string>();
+      roots.forEach((r) => {
+        r.updateMatrixWorld(true);
+        r.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          m.set(o, state(o, r));
+          if (!Array.isArray(mesh.material)) mats.set(mesh.material, look(mesh.material, true));
+        });
+      });
+      return { m, mats };
+    };
+    const base = snap();
+    const check = () => {
+      const now = snap();
+      now.m.forEach((v, o) => v !== base.m.get(o) && moved.add(o));
+      now.mats.forEach((v, mt) => v !== base.mats.get(mt) && changed.add(mt));
+    };
+    for (const t of [0.7, 4.3, 13.9, 37.1, 121.3, 240.9]) {
+      this.rooms.forEach((r) => r.update?.(t, 0.1, 1));
+      this.sides.forEach((side) => side.update(t, 0.1));
+      check();
+    }
+    (["morning", "golden", "night"] as const).forEach((n) => {
+      this.daylight.set(n, true);
+      check();
+    });
+    this.daylight.set(presetFor(this.lightMode, new Date()), true);
+    // look-alike materials share a draw call, unless something recolours them or a photo is still on its way
+    const key = (mt: THREE.Material) => (changed.has(mt) || mt.userData.lazy ? mt.uuid : look(mt, false));
+
+    // inside each tappable thing first: its still parts merge, and stay tappable through their parent
+    this.hots.forEach((h, i) =>
+      mergeStatic(h.obj, (o) => moved.has(o) || this.hotOf(o) !== this.hots[i] || o === h.obj, key),
+    );
+    this.hots.forEach((h, i) => h.obj.traverse((o) => (o.userData.hot = o.userData.hot ?? i)));
+    const fixed = new Set<THREE.Object3D>(moved);
+    const hold = (o?: THREE.Object3D) => o?.traverse((x) => fixed.add(x));
+    this.hots.forEach((h) => hold(h.obj));
+    this.doors.forEach((d) => hold(d.pivot));
+    hold(live);
+    roots.forEach((r) => mergeStatic(r, (o) => fixed.has(o), key));
   }
 
   // ---------- public ----------
