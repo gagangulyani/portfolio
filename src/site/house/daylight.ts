@@ -110,7 +110,7 @@ export class Daylight {
     this.skyTex = new THREE.CanvasTexture(this.skyCanvas);
     this.skyTex.colorSpace = THREE.SRGBColorSpace;
     this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(40, 32, 16),
+      new THREE.SphereGeometry(90, 32, 16),
       new THREE.MeshBasicMaterial({ map: this.skyTex, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }),
     );
     this.sky.renderOrder = -1;

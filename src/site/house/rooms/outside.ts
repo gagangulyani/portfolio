@@ -51,13 +51,13 @@ export function buildOutside() {
   });
   group.add(trunk, crown);
 
-  // skyline ring
-  const count = 44;
+  // city skyline on the north horizon (the south is open country)
+  const count = 26;
   const winTex = windowsTexture();
   const cityMat = new THREE.MeshStandardMaterial({ color: "#1a1f2b", roughness: 0.9, emissive: "#ffffff", emissiveMap: winTex, emissiveIntensity: 0 });
   const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, count);
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + r() * 0.08;
+    const a = Math.PI / 2 - 0.35 + (i / (count - 1)) * (Math.PI + 0.7) + r() * 0.05;
     const rad = 28 + r() * 6;
     const h = 6 + r() * 16;
     const w = 2.5 + r() * 3;
@@ -70,7 +70,7 @@ export function buildOutside() {
   const pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const a = r() * Math.PI * 2, el = 0.25 + r() * 1.2;
-    pos.set([Math.cos(a) * Math.cos(el) * 38, Math.sin(el) * 38, Math.sin(a) * Math.cos(el) * 38], i * 3);
+    pos.set([Math.cos(a) * Math.cos(el) * 85, Math.sin(el) * 85, Math.sin(a) * Math.cos(el) * 85], i * 3);
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));

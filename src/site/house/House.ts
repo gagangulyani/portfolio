@@ -8,6 +8,7 @@ import { EYE, STAIRS, UP, floorAt, inRect, roomAt } from "./plan";
 import { Sharpness, fovFor, phoneSpot } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
+import { buildCalm, type Side } from "./rooms/calm";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -35,7 +36,7 @@ export class House {
   private cssScene = new THREE.Scene();
   private live: (LiveScreen & { frame: HTMLIFrameElement; loaded: boolean }) | null = null;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 60);
+  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 150);
   private sharp = new Sharpness(window.devicePixelRatio || 1);
   private rooms: Room[];
   private hots: Hot[] = [];
@@ -96,6 +97,11 @@ export class House {
     const outside = buildOutside();
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
+    this.sides = [buildCalm(this.reduce)];
+    this.sides.forEach((side) => {
+      this.scene.add(side.group);
+      this.daylight.onChange((p) => side.onPreset(p));
+    });
 
     const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
@@ -181,6 +187,7 @@ export class House {
   private pool: THREE.PointLight[] = [];
   private daylight: Daylight;
   private lightMode: LightMode = "auto";
+  private sides: Side[] = [];
   private porch: LightDef;
   private litKey = "";
 
@@ -638,6 +645,7 @@ export class House {
     const beat = isPlaying() ? Math.exp(-secondsSinceKick() * 7) : 0;
     this.rooms.forEach((r) => r.update?.(t, dt, beat));
     this.daylight.update(dt);
+    this.sides.forEach((side) => side.update(t, dt));
     const lamps = this.daylight.current.lamps;
     this.pool.forEach((pl) => (pl.intensity = (pl.userData.base ?? 0) * lamps));
 
