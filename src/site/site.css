@@ -98,7 +98,9 @@ html, body { background: var(--ink); color-scheme: dark; }
 /* ---------- home: the house ---------- */
 .house { position: relative; height: 100svh; height: 100dvh; background: #0c0a09; overflow: hidden; }
 html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-.house-canvas { position: absolute; inset: 0; }
+.house-canvas { position: absolute; inset: 0; opacity: 0; }
+.house-canvas.house-ready { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .house-canvas { transition: opacity .5s ease; } }
 .house-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
 
 /* solid card, so the name reads over any lamp or window behind it */

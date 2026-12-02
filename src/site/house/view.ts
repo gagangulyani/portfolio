@@ -68,3 +68,15 @@ export function stopAt(pos: V3, stops: V3[], sent: { i: number; at: V3 } | null)
   if (sent && near(pos, sent.at)) return sent.i;
   return stops.findIndex((s) => near(pos, s));
 }
+
+/** A photo's size once its long side is at most `max`; small photos keep their size. */
+export function fitSize(w: number, h: number, max: number): [number, number] {
+  const k = Math.min(1, max / Math.max(w, h));
+  return [Math.round(w * k), Math.round(h * k)];
+}
+
+/** How far a photo has faded up, 0..1, `age` seconds after it arrived. */
+export function photoFade(age: number): number {
+  const x = Math.min(1, Math.max(0, age / 0.4));
+  return x * x * (3 - 2 * x);
+}

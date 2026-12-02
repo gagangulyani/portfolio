@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
+import { Sharpness, fitSize, fovFor, phoneSpot, photoFade, stopAt } from "./view";
 
 const hFov = (v: number, aspect: number) => (2 * Math.atan(Math.tan((v * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
@@ -85,5 +85,27 @@ describe("stopAt", () => {
   it("knows the stop you were sent to, even stepped back from it on a phone", () => {
     expect(stopAt([-5, 1.62, -1.2], stops, { i: 2, at: [-5, 1.62, -1.2] })).toBe(2);
     expect(stopAt([0, 1.62, -0.5], stops, { i: 2, at: [-5, 1.62, -1.2] })).toBe(-1); // walked away since
+  });
+});
+
+describe("fitSize", () => {
+  it("scales a big photo down to the cap on its long side", () => {
+    expect(fitSize(4000, 3000, 1024)).toEqual([1024, 768]);
+    expect(fitSize(3000, 4000, 1024)).toEqual([768, 1024]);
+  });
+  it("never scales a small photo up", () => {
+    expect(fitSize(800, 600, 1024)).toEqual([800, 600]);
+  });
+});
+
+describe("photoFade", () => {
+  it("eases from 0 to 1 over 0.4 s", () => {
+    expect(photoFade(0)).toBe(0);
+    expect(photoFade(0.2)).toBeCloseTo(0.5);
+    expect(photoFade(0.4)).toBe(1);
+  });
+  it("clamps outside the fade", () => {
+    expect(photoFade(-1)).toBe(0);
+    expect(photoFade(9)).toBe(1);
   });
 });

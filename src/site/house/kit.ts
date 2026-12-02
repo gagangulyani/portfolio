@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { palette, roundRect, walnutTexture, floorTexture } from "../three/textures";
+import { fitSize, photoFade } from "./view";
 
 // Small building kit for the house: boxes, rooms with door openings, doors, frames, signs, furniture.
 
@@ -69,33 +70,67 @@ export function contactShadow(w: number, d: number, pos: V3, parent: THREE.Objec
 // ---------- lazy images ----------
 /** A plane that shows a photo, cropped to cover, loaded when `load()` is called. Resolves once it shows (or failed). */
 export type Lazy = { load: () => Promise<void> };
+
+/**
+ * Set by the house: `upload` sends a texture to the GPU at once (so the first frame that shows it doesn't stall),
+ * `max` caps a photo's long side in pixels (phones keep less in memory).
+ */
+export const photos = { upload: (_t: THREE.Texture) => {}, max: 2048 };
+// every photo material starts with this map, so a photo arriving later never changes the shader
+let blank: THREE.DataTexture | null = null;
+function blankMap() {
+  if (!blank) {
+    blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    blank.colorSpace = THREE.SRGBColorSpace;
+    blank.needsUpdate = true;
+  }
+  return blank;
+}
+const fading: { mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial; from: THREE.Color; at: number }[] = [];
+const WHITE = new THREE.Color("#ffffff");
+/** Ease arrived photos up from their placeholder tone; call once a frame with the time in seconds. */
+export function tickPhotos(now: number) {
+  for (let i = fading.length - 1; i >= 0; i--) {
+    const f = fading[i];
+    if (f.at < 0) f.at = now; // starts on the first frame after it arrived
+    const k = photoFade(now - f.at);
+    f.mat.color.copy(f.from).lerp(WHITE, k);
+    if (k >= 1) fading.splice(i, 1);
+  }
+}
+
 export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts: { emissive?: boolean } = {}) {
+  const map = blankMap();
   const mat = opts.emissive
-    ? new THREE.MeshBasicMaterial({ color: "#222", toneMapped: false })
-    : new THREE.MeshStandardMaterial({ color: "#2a2520", roughness: 0.55 });
+    ? new THREE.MeshBasicMaterial({ color: "#222", map, toneMapped: false })
+    : new THREE.MeshStandardMaterial({ color: "#2a2520", map, roughness: 0.55 });
   mat.userData.lazy = true; // its photo arrives later: never stand in for a look-alike material
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   let done: Promise<void> | null = null;
   lazy.push({
     load: () =>
       (done ??= new Promise<void>((resolve) => {
-        new THREE.TextureLoader().load(
-          url,
-          (tex) => {
-            const img = tex.image as HTMLImageElement;
-            // decode off the main thread first, so putting it on the wall doesn't stall a frame
-            img.decode().catch(() => {}).then(() => {
-              show(tex, img);
-              resolve();
-            });
+        const img = new Image();
+        img.decoding = "async";
+        img.src = url;
+        // decode off the main thread first, so putting it on the wall doesn't stall a frame
+        img.decode().then(
+          () => {
+            show(img);
+            resolve();
           },
-          undefined,
           () => resolve(),
         );
       })),
   });
-  const show = (tex: THREE.Texture, img: HTMLImageElement) => {
-    const a = img.width / img.height;
+  const show = (img: HTMLImageElement) => {
+    const [cw, ch] = fitSize(img.naturalWidth, img.naturalHeight, photos.max);
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    canvas.getContext("2d")!.drawImage(img, 0, 0, cw, ch);
+    const tex = new THREE.CanvasTexture(canvas);
+    const a = cw / ch;
     const target = w / h;
     if (a > target) {
       tex.repeat.set(target / a, 1);
@@ -106,9 +141,9 @@ export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts
     }
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
+    photos.upload(tex);
     mat.map = tex;
-    mat.color.set("#ffffff");
-    mat.needsUpdate = true;
+    fading.push({ mat, from: mat.color.clone(), at: -1 });
   };
   return mesh;
 }

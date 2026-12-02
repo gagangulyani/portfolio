@@ -3,14 +3,14 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
-import type { V3 } from "./kit";
+import { photos, tickPhotos, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
 import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
 import { buildChaos } from "./rooms/chaos";
-import { detailLayer, mergeStatic } from "./bake";
+import { mergeStatic } from "./bake";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -27,8 +27,6 @@ type Callbacks = {
 
 /** Seconds the tour waits at each stop. */
 const DWELL = 7;
-/** Props (whole ones) smaller than this radius (m) are drawn only in their own room. */
-const DETAIL = 0.45;
 export type View = { pos: V3; yaw: number; pitch: number; room: RoomId };
 
 export const LIGHT_KEY = "house-light";
@@ -67,6 +65,9 @@ export class House {
   private ray = new THREE.Raycaster();
   private clock = new THREE.Clock();
   private raf = 0;
+  /** Resolves once every material is compiled and the ground floor's photos are up (or after 6 s at most). */
+  ready: Promise<void>;
+  private isReady = false;
   private running = false;
   private visible = true;
   private onScreen = true;
@@ -136,9 +137,6 @@ export class House {
 
     const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
-    // Small props (books, cups, plates, bulbs) go on their room's own layer, drawn only while you are in that
-    // room. Through an arch they are a few pixels; on a phone they are most of the draw calls.
-    this.rooms.forEach((r, i) => detailLayer(r.group, 1 + i, DETAIL));
     ctx.windows.forEach((w) => this.daylight.addWindow(w));
     this.rooms.forEach((room) => room.onPreset && this.daylight.onChange((p) => room.onPreset!(p)));
     if (ctx.live) this.mountLive(ctx.live);
@@ -173,7 +171,21 @@ export class House {
     });
     this.hitTargets = this.rooms.map((r) => r.group);
 
-    this.queuePhotos();
+    // photos are uploaded the moment they decode; phones keep them smaller
+    photos.upload = (t) => r.initTexture(t);
+    photos.max = window.matchMedia?.("(pointer: coarse)").matches ? 1024 : 2048;
+    const groundFloor = this.queuePhotos();
+    // compile every room's materials now, behind the fade-in, so no room stutters the first time you see it
+    const shown = this.rooms.map((x) => x.group.visible);
+    this.rooms.forEach((x) => (x.group.visible = true));
+    const compiled = r
+      .compileAsync(this.scene, this.camera)
+      .catch(() => {})
+      .then(() => this.warm());
+    this.rooms.forEach((x, i) => (x.group.visible = shown[i]));
+    this.ready = Promise.race([Promise.all([compiled, groundFloor]).then(() => {}), new Promise<void>((ok) => setTimeout(ok, 6000))]).then(() => {
+      this.isReady = true;
+    });
 
     this.camera.rotation.order = "YXZ";
     if (start) {
@@ -272,9 +284,6 @@ export class House {
       if (d && d.a > 0.01 && i > 0) show.add(r.id);
     });
     this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
-    this.camera.layers.set(0);
-    this.camera.layers.enable(1 + this.rooms.findIndex((r) => r.id === this.room));
-    this.ray.layers.mask = this.camera.layers.mask;
     const key = [...show].sort().join() + Math.round(this.pos.x) + Math.round(this.pos.z) + Math.round(this.pos.y);
     if (key === this.litKey) return;
     this.litKey = key;
@@ -597,6 +606,25 @@ export class House {
   }
 
   /**
+   * Draw the whole house once while the canvas is still hidden: every mesh and texture goes to the GPU now,
+   * not on the first frame you walk into a room.
+   */
+  private warm() {
+    const shown = this.rooms.map((x) => x.group.visible);
+    const culled: THREE.Object3D[] = [];
+    this.rooms.forEach((x) => (x.group.visible = true));
+    this.scene.traverse((o) => {
+      if (o.frustumCulled) {
+        o.frustumCulled = false;
+        culled.push(o);
+      }
+    });
+    this.renderer.render(this.scene, this.camera);
+    culled.forEach((o) => (o.frustumCulled = true));
+    this.rooms.forEach((x, i) => (x.group.visible = shown[i]));
+  }
+
+  /**
    * Photos load nearest room first, a few at a time, and only when the browser is idle,
    * so walking around stays smooth. Distance is from where you are now, so it follows you.
    */
@@ -625,6 +653,9 @@ export class House {
     };
     pump();
     this.cleanups.push(() => (stopped = true));
+    // what you can see from the start: wait for these before showing the house (each loads once)
+    const first = new Set<RoomId>(["hall", "living", "work"]);
+    return Promise.all(this.rooms.filter((r) => first.has(r.id)).flatMap((r) => r.lazy.map((l) => l.load()))).then(() => {});
   }
 
   /** Touch stick, each axis -1..1. */
@@ -727,7 +758,9 @@ export class House {
 
   private render(dt: number) {
     const t = this.clock.elapsedTime;
-    this.walk(dt);
+    // the intro walk waits until the house is ready and showing
+    if (this.isReady) this.walk(dt);
+    tickPhotos(t);
 
     // tour dwell
     if (this.touring && !this.path.length && !this.arriveSpot && this.dwell > 0) {

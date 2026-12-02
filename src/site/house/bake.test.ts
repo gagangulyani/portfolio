@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { detailLayer, mergeStatic } from "./bake";
+import { mergeStatic } from "./bake";
 
 const meshes = (root: THREE.Object3D) => {
   const out: THREE.Mesh[] = [];
@@ -115,29 +115,5 @@ describe("mergeStatic", () => {
     mergeStatic(root, () => false);
 
     expect(meshes(root)).toHaveLength(3);
-  });
-});
-
-describe("detailLayer", () => {
-  it("moves whole small props to the layer, and leaves big ones whole", () => {
-    const room = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial();
-    const chair = new THREE.Group();
-    chair.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.4, 0.9), mat), new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), mat));
-    const cup = new THREE.Group();
-    cup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.1), mat), new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.01), mat));
-    cup.position.set(3, 0.8, 0);
-    const book = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.17), mat);
-    const door = new THREE.Group();
-    door.userData.doorway = true;
-    door.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), mat));
-    room.add(chair, cup, book, door);
-
-    detailLayer(room, 3, 0.45);
-
-    chair.traverse((o) => expect(o.layers.mask).toBe(1));
-    cup.traverse((o) => expect(o.layers.mask).toBe(1 << 3));
-    expect(book.layers.mask).toBe(1 << 3);
-    door.traverse((o) => expect(o.layers.mask).toBe(1));
   });
 });

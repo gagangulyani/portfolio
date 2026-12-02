@@ -38,6 +38,9 @@ export default function HouseCanvas({ className, api, callbacks, start }: HouseP
         onTour: (on) => cb.current.onTour(on),
         onRoom: (r) => cb.current.onRoom(r),
       }, start);
+      // fade in once every room is compiled and the photos you see first are up
+      const el = host.current;
+      api.current.ready.then(() => !cancelled && el.classList.add("house-ready"));
     });
     return () => {
       cancelled = true;

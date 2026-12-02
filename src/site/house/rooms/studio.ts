@@ -169,7 +169,7 @@ export function buildStudio(ctx: Ctx): Room {
   mic.add(capsule);
   const pop = new THREE.Mesh(
     new THREE.CircleGeometry(0.07, 24),
-    new THREE.MeshStandardMaterial({ color: "#111", transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: "#111", transparent: true, opacity: 0.6, side: THREE.DoubleSide, forceSinglePass: true }),
   );
   pop.position.set(0, 1.52, 0.13);
   mic.add(pop);
