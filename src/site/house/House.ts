@@ -196,14 +196,14 @@ export class House {
 
     // photos are uploaded the moment they decode; phones keep them smaller
     const groundFloor = this.queuePhotos();
-    // compile every room's materials now, behind the fade-in, so no room stutters the first time you see it
-    const shown = this.rooms.map((x) => x.group.visible);
-    this.rooms.forEach((x) => (x.group.visible = true));
+    // compile every material now, behind the fade-in, so no room (and no light preset) stutters the first time
+    // you see it: everything is shown for the pass, including what the starting light hides (stars, rays)
+    const restore = this.showAll();
     const compiled = r
       .compileAsync(this.scene, this.camera)
       .catch(() => {})
       .then(() => this.warm());
-    this.rooms.forEach((x, i) => (x.group.visible = shown[i]));
+    restore();
     this.ready = Promise.race([Promise.all([compiled, groundFloor]).then(() => {}), new Promise<void>((ok) => setTimeout(ok, 6000))]).then(() => {
       this.isReady = true;
     });
@@ -631,9 +631,8 @@ export class House {
    * not on the first frame you walk into a room.
    */
   private warm() {
-    const shown = this.rooms.map((x) => x.group.visible);
+    const restore = this.showAll();
     const culled: THREE.Object3D[] = [];
-    this.rooms.forEach((x) => (x.group.visible = true));
     this.scene.traverse((o) => {
       if (o.frustumCulled) {
         o.frustumCulled = false;
@@ -642,7 +641,22 @@ export class House {
     });
     this.renderer.render(this.scene, this.camera);
     culled.forEach((o) => (o.frustumCulled = true));
-    this.rooms.forEach((x, i) => (x.group.visible = shown[i]));
+    restore();
+  }
+
+  /**
+   * Show every object in the scene (hidden rooms, and what the current light hides); returns the undo. Lights stay
+   * as they are: a pooled light switched on would compile every material for a light count never used.
+   */
+  private showAll() {
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible && !(o as THREE.Light).isLight) {
+        o.visible = true;
+        hidden.push(o);
+      }
+    });
+    return () => hidden.forEach((o) => (o.visible = false));
   }
 
   /**
