@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Volume2, VolumeX } from "lucide-react";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
 import { PageHead, VIEW_KEY } from "./Layout";
 import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
@@ -133,7 +134,7 @@ export function Home() {
         {hint && (
           <p className="house-hint" role="note">
             <span className="house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</span>
-            <span className="house-hint-touch">Drag to look around. Tap the floor or a door sign, or use the stick.</span>
+            <span className="house-hint-touch">Walk with the stick, drag anywhere else to look. Tap the floor or a door sign to go there.</span>
           </p>
         )}
 
@@ -190,7 +191,7 @@ export function Home() {
           <button type="button" className="btn btn-line btn-icon" aria-label="Next stop" onClick={() => { api.current?.stopTour(); api.current?.step(1); }}>›</button>
           <button type="button" className="btn btn-line" aria-expanded={map} onClick={() => setMap(!map)}>Rooms</button>
           <button type="button" className="btn btn-line btn-beat" aria-pressed={playing} aria-label={playing ? "Stop the beat" : "Play a beat"} onClick={toggleBeat}>
-            <span className="eq" data-on={playing} aria-hidden="true"><i /><i /><i /></span>
+            {playing ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
             <span className="wide" aria-hidden="true">{playing ? "Stop the beat" : "Play a beat"}</span>
           </button>
         </div>

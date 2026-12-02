@@ -67,37 +67,48 @@ export function contactShadow(w: number, d: number, pos: V3, parent: THREE.Objec
 }
 
 // ---------- lazy images ----------
-/** A plane that shows a photo, cropped to cover, loaded when `load()` is called. */
-export type Lazy = { load: () => void };
+/** A plane that shows a photo, cropped to cover, loaded when `load()` is called. Resolves once it shows (or failed). */
+export type Lazy = { load: () => Promise<void> };
 export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts: { emissive?: boolean } = {}) {
   const mat = opts.emissive
     ? new THREE.MeshBasicMaterial({ color: "#222", toneMapped: false })
     : new THREE.MeshStandardMaterial({ color: "#2a2520", roughness: 0.55 });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-  let done = false;
+  let done: Promise<void> | null = null;
   lazy.push({
-    load: () => {
-      if (done) return;
-      done = true;
-      new THREE.TextureLoader().load(url, (tex) => {
-        const img = tex.image as HTMLImageElement;
-        const a = img.width / img.height;
-        const target = w / h;
-        if (a > target) {
-          tex.repeat.set(target / a, 1);
-          tex.offset.set((1 - tex.repeat.x) / 2, 0);
-        } else {
-          tex.repeat.set(1, a / target);
-          tex.offset.set(0, (1 - tex.repeat.y) / 2);
-        }
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 4;
-        mat.map = tex;
-        mat.color.set("#ffffff");
-        mat.needsUpdate = true;
-      });
-    },
+    load: () =>
+      (done ??= new Promise<void>((resolve) => {
+        new THREE.TextureLoader().load(
+          url,
+          (tex) => {
+            const img = tex.image as HTMLImageElement;
+            // decode off the main thread first, so putting it on the wall doesn't stall a frame
+            img.decode().catch(() => {}).then(() => {
+              show(tex, img);
+              resolve();
+            });
+          },
+          undefined,
+          () => resolve(),
+        );
+      })),
   });
+  const show = (tex: THREE.Texture, img: HTMLImageElement) => {
+    const a = img.width / img.height;
+    const target = w / h;
+    if (a > target) {
+      tex.repeat.set(target / a, 1);
+      tex.offset.set((1 - tex.repeat.x) / 2, 0);
+    } else {
+      tex.repeat.set(1, a / target);
+      tex.offset.set(0, (1 - tex.repeat.y) / 2);
+    }
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    mat.map = tex;
+    mat.color.set("#ffffff");
+    mat.needsUpdate = true;
+  };
   return mesh;
 }
 
@@ -125,10 +136,17 @@ export function framed(url: string, w: number, h: number, lazy: Lazy[], frame: "
 }
 
 /** A sign drawn with canvas: text on a coloured plate. */
-export function sign(lines: { text: string; font: string; color: string; y: number }[], w: number, h: number, bg: string | null, px = 1024) {
+export function sign(
+  lines: { text: string; font: string; color: string; y: number }[],
+  w: number,
+  h: number,
+  bg: string | ((g: CanvasRenderingContext2D, w: number, h: number) => void) | null,
+  px = 1024,
+) {
   const ph = Math.round((px * h) / w);
   const tex = canvasTex(px, ph, (g) => {
-    if (bg) {
+    if (typeof bg === "function") bg(g, px, ph);
+    else if (bg) {
       g.fillStyle = bg;
       g.fillRect(0, 0, px, ph);
     }
@@ -136,10 +154,15 @@ export function sign(lines: { text: string; font: string; color: string; y: numb
     lines.forEach((l) => {
       g.fillStyle = l.color;
       g.font = l.font;
+      // shrink a line that would run off the edge
+      const room = px * 0.88;
+      const wide = g.measureText(l.text).width;
+      if (wide > room) g.font = l.font.replace(/(\d+)px/, (_, n) => `${Math.floor((+n * room) / wide)}px`);
       g.fillText(l.text, px * 0.06, ph * l.y);
     });
   });
-  const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: !bg, roughness: 0.6 });
+  // lit partly by itself, so text stays readable in dim corners
+  const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: !bg, roughness: 0.6, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.55 });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
 }
 
@@ -309,15 +332,34 @@ export function plaque(title: string, sub: string, w = 0.62, h = 0.2) {
   rbox(w, h, 0.02, 0.01, M.brass(), [0, 0, 0.01], g);
   const s = sign(
     [
-      { text: title, font: "400 74px Gloock, Georgia, serif", color: "#1a140e", y: 0.4 },
-      { text: sub, font: "600 40px 'Instrument Sans', sans-serif", color: "#3a2c1a", y: 0.78 },
+      { text: title, font: "400 108px Gloock, Georgia, serif", color: "#24180a", y: 0.38 },
+      { text: sub, font: "600 58px 'Instrument Sans', sans-serif", color: "#3d2a10", y: 0.77 },
     ],
     w * 0.94,
     h * 0.86,
-    null,
+    // polished gold face, brightest at the top where the little lamp above shines on it
+    // (painted in, since bare metal with nothing to reflect renders nearly black)
+    (c, pw, ph) => {
+      const down = c.createLinearGradient(0, 0, 0, ph);
+      down.addColorStop(0, "#f6dc92");
+      down.addColorStop(0.55, "#d8b15c");
+      down.addColorStop(1, "#a9823a");
+      c.fillStyle = down;
+      c.fillRect(0, 0, pw, ph);
+      const pool = c.createRadialGradient(pw / 2, -ph * 0.2, 0, pw / 2, -ph * 0.2, pw * 0.55);
+      pool.addColorStop(0, "rgba(255,246,214,0.75)");
+      pool.addColorStop(1, "rgba(255,246,214,0)");
+      c.fillStyle = pool;
+      c.fillRect(0, 0, pw, ph);
+    },
   );
   s.position.z = 0.021;
   g.add(s);
+  // picture light: brass arm and hood over the plate, glowing underneath
+  const lw = Math.min(w * 0.55, 0.5);
+  box(0.016, 0.016, 0.1, M.brass(), [0, h / 2 + 0.05, 0.05], g);
+  rbox(lw, 0.03, 0.045, 0.01, M.brass(), [0, h / 2 + 0.05, 0.11], g);
+  box(lw * 0.92, 0.004, 0.028, M.glow("#ffe6b0"), [0, h / 2 + 0.034, 0.11], g);
   return g;
 }
 
@@ -526,7 +568,7 @@ export function corkboard(notes: string[], w: number, h: number) {
   });
   const g = new THREE.Group();
   box(w + 0.06, h + 0.06, 0.03, M.walnut(), [0, 0, 0.015], g);
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.45 }));
   p.position.z = 0.031;
   g.add(p);
   return g;

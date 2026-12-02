@@ -36,10 +36,12 @@ const GROUND: Rect[] = [
   [2.25, 2.75, 1.6, 2.4], // work door
   [-2.35, 2.35, -8.85, -5.15], // contact
   [-2.3, -1.6, -5.25, -4.75], // contact door
+  [-2.6, 2.6, 3.15, 8.6], // porch, where the visit starts
+  [-0.6, 0.6, 2.8, 3.2], // front door
 ];
 const UPPER: Rect[] = [
   [-2.35, 0.72, -4.85, -1.62], // landing
-  [0.72, 2.35, -4.85, -3.5], // top of the stairs
+  [0.72, 2.35, -4.85, -3.48], // top of the stairs (meets the last step)
   [-8.85, -2.65, -4.85, 2.85], // studio
   [2.65, 8.85, -4.85, 2.85], // pit
   [-2.75, -2.25, -3.6, -2.8], // studio door
@@ -54,6 +56,8 @@ function floorAt(x: number, z: number, y: number): number | null {
     if (y > UP - 0.3 && UPPER.some((u) => inRect(x, z, u))) return UP;
     return null;
   }
+  // partway up the stairs: the railing keeps you on them, so you can only leave at the top or the bottom
+  if (y > 0.1 && y < UP - 0.3) return null;
   if (y < 1.6) return GROUND.some((r) => inRect(x, z, r)) ? 0 : null;
   return UPPER.some((r) => inRect(x, z, r)) ? UP : null;
 }
@@ -96,7 +100,7 @@ export class House {
   private arriveSpot: Spot | null = null;
   private turnGoal: { yaw: number; pitch: number } | null = null;
   private keys = new Set<string>();
-  /** On-screen stick for touch: x turns, y walks (-1 forward). */
+  /** On-screen stick for touch: x steps sideways, y walks (-1 forward). Looking is a drag on the house. */
   private stick = { x: 0, y: 0 };
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[] }[] = [];
   private room: RoomId = "hall";
@@ -107,7 +111,7 @@ export class House {
   private dwell = 0;
 
   // pointer
-  private drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
+  private drag: { id: number; x: number; y: number; lx: number; ly: number; moved: boolean } | null = null;
   private hoverAt: { x: number; y: number } | null = null;
   private hovered: Hot | null = null;
 
@@ -164,10 +168,7 @@ export class House {
     });
     this.hitTargets = this.rooms.map((r) => r.group);
 
-    // load the photos: the hall first, the rest a moment later
-    this.rooms[0].lazy.forEach((l) => l.load());
-    const t = window.setTimeout(() => this.rooms.slice(1).forEach((room) => room.lazy.forEach((l) => l.load())), 1200);
-    this.cleanups.push(() => clearTimeout(t));
+    this.queuePhotos();
 
     this.camera.rotation.order = "YXZ";
     if (start) {
@@ -404,8 +405,8 @@ export class House {
       } else this.pos.addScaledVector(d, stepLen / len);
     } else if (this.keys.size || this.stick.x || this.stick.y) {
       const f = (this.keys.has("w") || this.keys.has("arrowup") ? 1 : 0) - (this.keys.has("s") || this.keys.has("arrowdown") ? 1 : 0) - this.stick.y;
-      const s = (this.keys.has("d") ? 1 : 0) - (this.keys.has("a") ? 1 : 0);
-      const turn = (this.keys.has("arrowleft") ? 1 : 0) - (this.keys.has("arrowright") ? 1 : 0) - this.stick.x;
+      const s = (this.keys.has("d") ? 1 : 0) - (this.keys.has("a") ? 1 : 0) + this.stick.x;
+      const turn = (this.keys.has("arrowleft") ? 1 : 0) - (this.keys.has("arrowright") ? 1 : 0);
       this.yaw += turn * dt * 1.8;
       if (f || s) {
         const fx = -Math.sin(this.yaw);
@@ -438,34 +439,38 @@ export class House {
     el.tabIndex = 0;
     el.setAttribute("aria-label", "A 3D house. Drag to look around, tap the floor to walk, or use the arrow keys.");
     const down = (e: PointerEvent) => {
-      this.drag = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false };
+      if (this.drag) return; // one finger looks; others (the stick) do their own thing
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
       const rect = el.getBoundingClientRect();
       this.hoverAt = e.pointerType === "mouse" ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
-      if (!this.drag) return;
-      const dx = e.clientX - this.drag.x;
-      const dy = e.clientY - this.drag.y;
-      if (!this.drag.moved && Math.hypot(dx, dy) < 6) return;
-      if (!this.drag.moved) {
-        this.drag.moved = true;
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      if (!d.moved) {
+        d.moved = true;
         this.userTookOver();
       }
       const k = e.pointerType === "mouse" ? 0.004 : 0.006;
-      this.yaw = this.drag.yaw + dx * k;
-      this.pitch = THREE.MathUtils.clamp(this.drag.pitch + dy * k, -0.9, 0.9);
+      // relative to the last move, so it adds to turning from the stick or keys instead of fighting it
+      this.yaw += (e.clientX - d.lx) * k;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - d.ly) * k, -0.9, 0.9);
+      d.lx = e.clientX;
+      d.ly = e.clientY;
       this.turnGoal = null;
       el.style.cursor = "grabbing";
     };
     const up = (e: PointerEvent) => {
       const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
       this.drag = null;
       el.style.cursor = "";
-      if (d && !d.moved) this.click(e);
+      if (!d.moved) this.click(e);
     };
-    const cancel = () => {
-      this.drag = null;
+    const cancel = (e: PointerEvent) => {
+      if (this.drag?.id === e.pointerId) this.drag = null;
     };
     const leave = () => {
       this.hoverAt = null;
@@ -501,6 +506,37 @@ export class House {
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
     });
+  }
+
+  /**
+   * Photos load nearest room first, a few at a time, and only when the browser is idle,
+   * so walking around stays smooth. Distance is from where you are now, so it follows you.
+   */
+  private queuePhotos() {
+    const anchor = new Map(this.rooms.map((r) => [r.id, new THREE.Vector3(...spots.find((s) => s.room === r.id)!.pos)]));
+    const pending = this.rooms.flatMap((room) => room.lazy.map((item) => ({ room: room.id, item })));
+    let busy = 0;
+    let stopped = false;
+    // Safari has no requestIdleCallback
+    const idle = (fn: () => void) => (typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(fn, { timeout: 500 }) : window.setTimeout(fn, 50));
+    const cost = (id: RoomId) => {
+      const a = anchor.get(id)!;
+      return a.distanceTo(this.pos) + (Math.abs(a.y - this.pos.y) > 1.6 ? 6 : 0); // other floor: further than it looks
+    };
+    const pump = () => {
+      if (stopped) return;
+      pending.sort((x, y) => cost(x.room) - cost(y.room));
+      while (busy < 4 && pending.length) {
+        const next = pending.shift()!;
+        busy++;
+        next.item.load().then(() => {
+          busy--;
+          idle(pump);
+        });
+      }
+    };
+    pump();
+    this.cleanups.push(() => (stopped = true));
   }
 
   /** Touch stick, each axis -1..1. */

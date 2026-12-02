@@ -121,8 +121,8 @@ function hall(ctx: Ctx): Room {
     cyl(0.012, 0.012, 0.95, rail, [0.88, y + 0.475, z], g, 8);
   }
   const len = Math.hypot(16 * 0.28, 16 * 0.2);
-  const hr = cyl(0.02, 0.02, len, rail, [0.88, 1.6 + 0.95 - 0.08, 1.0 - 8 * 0.28], g, 10);
-  hr.rotation.x = -(Math.PI / 2 - Math.atan2(16 * 0.28, 16 * 0.2));
+  const hr = cyl(0.02, 0.02, len, rail, [0.88, 1.6 + 0.95, 1.0 - 8 * 0.28], g, 10);
+  hr.rotation.x = -Math.atan2(16 * 0.28, 16 * 0.2);
   // landing guard rails
   box(3.3, 0.04, 0.04, rail, [-0.85, UP + 0.95, -1.52], g);
   box(0.04, 0.04, 2.0, rail, [0.82, UP + 0.95, -2.5], g);
@@ -144,8 +144,9 @@ function hall(ctx: Ctx): Room {
   g.add(name);
 
   // salon wall up the stairs (east wall, inside face x = 2.43): group photos and solos, two rows following the slope
-  const L: [number, number] = [0.78, 0.58];
-  const P: [number, number] = [0.48, 0.64];
+  // sized so framed photos (+0.09 border) leave a gap in 0.85 m columns, and the top row clears the 6.2 m ceiling
+  const L: [number, number] = [0.7, 0.52];
+  const P: [number, number] = [0.44, 0.58];
   // each photo opens the post it came from
   const li = (urn: string) => ({ href: `https://www.linkedin.com/feed/update/urn:li:${urn}/`, cta: "Open on LinkedIn" });
   const axwell = gigs.find((x) => x.img === "/music/gig-axwell-selfie.jpg")!;
@@ -163,7 +164,7 @@ function hall(ctx: Ctx): Room {
     const z = 1.0 - c * 0.85;
     col.forEach(([url, [w, h], title, link], r) => {
       const f = framed(url, w, h, lazy, (c + r) % 2 ? "black" : "walnut");
-      onWall(f, "e", z, 1.75 + r * 0.95 + rise(z), 2.43);
+      onWall(f, "e", z, 1.7 + r * 0.88 + rise(z), 2.43);
       g.add(f);
       hot(ctx, f, title, "A post of mine", link);
     });
@@ -645,8 +646,9 @@ function landing(ctx: Ctx): Room {
   g.add(shelf);
   hot(ctx, shelf, "Notes", "Blog posts and books that helped", { page: "/notes" });
   const arm = sofa("#1F3B33", 0.95);
-  arm.position.set(0.1, UP, -4.35);
-  arm.rotation.y = 0;
+  // by the lamp, against the guard rail and facing the board, clear of the way in from the stairs
+  arm.position.set(-0.1, UP, -2.05);
+  arm.rotation.y = Math.PI;
   arm.scale.set(1, 1, 0.95);
   g.add(arm);
   const lamp = makeLamp();
@@ -791,27 +793,56 @@ function mosh(ctx: Ctx): Room {
   const lazy: Lazy[] = [];
   g.add(shell({ x0: 2.5, x1: 9, z0: -5, z1: 3, y0: UP, h: 3.0, wall: M.std("#050505", 1), floor: M.std("#0b0b0b", 0.6), ceiling: M.std("#030303"), doors: [{ wall: "w", at: -4.25, width: 1.0, height: 2.25 }] }));
 
-  // neon loops like moshgrid.vercel.app
+  // the poi flower from the bottom of moshgrid.vercel.app: one curve, e^(-3it) + e^(5it), drawn twice
+  // (cyan, and magenta turned 22°), a magenta ball riding the magenta trail, a white hub, slowly spinning
+  const R = 1.0;
+  class Poi extends THREE.Curve<THREE.Vector3> {
+    constructor(private turn: number) {
+      super();
+    }
+    getPoint(u: number, out = new THREE.Vector3()) {
+      const t = u * Math.PI * 2;
+      const x = (Math.cos(-3 * t) + Math.cos(5 * t)) * 0.5 * R;
+      const y = -(Math.sin(-3 * t) + Math.sin(5 * t)) * 0.5 * R; // svg y points down
+      const c = Math.cos(this.turn);
+      const s = Math.sin(this.turn);
+      return out.set(x * c - y * s, x * s + y * c, 0);
+    }
+  }
   const loops = new THREE.Group();
-  const cols = ["#3DF2FF", "#FF5CDB", "#3DF2FF", "#FF5CDB"];
-  cols.forEach((c, i) => {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.035, 12, 96), M.glow(c));
-    t.scale.set(1, 0.42, 1);
-    t.rotation.z = (i / cols.length) * Math.PI;
-    loops.add(t);
+  const pinkTrail = new Poi(-deg(22)); // svg rotate(22) is clockwise on screen
+  [
+    { curve: new Poi(0), color: "#3DF2FF" },
+    { curve: pinkTrail, color: "#FF5CDB" },
+  ].forEach(({ curve, color }, i) => {
+    loops.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 720, 0.028, 8, true), M.glow(color)));
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(1.0, 0.11, 12, 96),
-      new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      new THREE.TubeGeometry(curve, 360, 0.09, 8, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
     );
-    halo.scale.copy(t.scale);
-    halo.rotation.copy(t.rotation);
+    halo.position.z = -0.01 - i * 0.005;
     loops.add(halo);
   });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), M.glow("#FF5CDB"));
+  const ballHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 20, 14),
+    new THREE.MeshBasicMaterial({ color: "#FF5CDB", transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  );
+  ball.add(ballHalo);
+  loops.add(ball);
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), M.glow("#ffffff"));
+  hub.position.z = 0.03;
+  loops.add(hub);
   loops.position.set(5.75, UP + 1.65, -4.4);
   g.add(loops);
 
-  // giant phones with real app screens
+  // giant phones with real app screens, either side of the flower so it floats alone like on the site
   const screens = ["/shots/moshgrid-group.webp", "/shots/moshgrid-compass.webp", "/shots/moshgrid-help_alert.webp"];
+  const phoneAt: { x: number; z: number; ry: number }[] = [
+    { x: 3.75, z: -4.0, ry: 0.35 },
+    { x: 7.75, z: -4.0, ry: -0.35 },
+    { x: 8.45, z: -2.7, ry: -1.0 },
+  ];
   const phones: THREE.Group[] = [];
   screens.forEach((url, i) => {
     const p = new THREE.Group();
@@ -819,8 +850,8 @@ function mosh(ctx: Ctx): Room {
     const s = photoPlane(url, 0.56, 1.17, lazy, { emissive: true });
     s.position.z = 0.026;
     p.add(s);
-    p.position.set(4.75 + i * 1.0, UP + 1.55 + (i === 1 ? 0.12 : 0), -3.85 + (i === 1 ? -0.15 : 0));
-    p.rotation.y = (1 - i) * 0.28;
+    p.position.set(phoneAt[i].x, UP + 1.55, phoneAt[i].z);
+    p.rotation.y = phoneAt[i].ry;
     g.add(p);
     phones.push(p);
     hot(ctx, p, "MoshGrid", "Find and message friends at gigs", { href: links.moshgrid, cta: "Open MoshGrid" });
@@ -880,10 +911,11 @@ function mosh(ctx: Ctx): Room {
     ],
     door: { inside: [3.3, UP + EYE, -4.25], outside: [1.7, UP + EYE, -4.25], pivot: addDoorUp(g, 2.5, -4.25, "e", "#8e2b3a"), open: 1.75 },
     update: (t, _dt, beat) => {
-      loops.rotation.y = Math.sin(t * 0.4) * 0.35;
-      loops.children.forEach((l, i) => (l.rotation.z += 0.002 * (i % 2 ? 1 : -1)));
+      loops.rotation.z = -(t / 48) * Math.PI * 2; // one clockwise turn every 48 s, like the site
+      pinkTrail.getPointAt((t / 7) % 1, ball.position); // the ball goes round its trail every 7 s
+      hub.scale.setScalar(1 + beat * 0.35);
       ptsMat.size = 0.06 + beat * 0.05 + Math.sin(t * 3) * 0.006;
-      phones.forEach((p, i) => (p.position.y = UP + 1.55 + (i === 1 ? 0.12 : 0) + Math.sin(t * 1.2 + i) * 0.025));
+      phones.forEach((p, i) => (p.position.y = UP + 1.55 + Math.sin(t * 1.2 + i) * 0.025));
     },
   };
 }
