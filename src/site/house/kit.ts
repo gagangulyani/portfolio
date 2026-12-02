@@ -111,6 +111,7 @@ export function photoPlane(url: string, w: number, h: number, lazy: Lazy[], opts
     load: () =>
       (done ??= new Promise<void>((resolve) => {
         const img = new Image();
+        img.crossOrigin = "anonymous"; // photos from another site: without it the canvas is tainted and WebGL refuses it
         img.decoding = "async";
         img.src = url;
         // decode off the main thread first, so putting it on the wall doesn't stall a frame
