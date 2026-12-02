@@ -1,0 +1,662 @@
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
+import { isPlaying, secondsSinceKick } from "@/lib/beat";
+import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot } from "./rooms";
+import type { V3 } from "./kit";
+
+// A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
+// or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
+
+const EYE = 1.62;
+const UP = 3.2;
+const SPEED = 2.6;
+
+type Callbacks = {
+  onHover: (h: { label: string; blurb: string } | null, x: number, y: number) => void;
+  onSpot: (s: Spot | null) => void;
+  onAction: (a: Action, label: string) => void;
+  onTour: (on: boolean) => void;
+  onRoom: (id: RoomId) => void;
+};
+
+type Rect = [number, number, number, number]; // x0, x1, z0, z1
+/** Seconds the tour waits at each stop. */
+const DWELL = 7;
+export type View = { pos: V3; yaw: number; pitch: number; room: RoomId };
+const inRect = (x: number, z: number, r: Rect) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
+
+const STAIRS: Rect = [0.9, 2.35, -3.48, 1.0];
+const ramp = (z: number) => THREE.MathUtils.clamp(((1.0 - z) / 0.28) * 0.2, 0, UP);
+const GROUND: Rect[] = [
+  [-2.35, 2.35, -4.85, 2.85], // hall
+  [-8.85, -2.65, -4.85, 2.85], // living
+  [2.65, 8.85, -4.85, 2.85], // work
+  [-2.75, -2.25, 0.1, 0.9], // living door
+  [2.25, 2.75, 1.6, 2.4], // work door
+];
+const UPPER: Rect[] = [
+  [-2.35, 0.72, -4.85, -1.62], // landing
+  [0.72, 2.35, -4.85, -3.5], // top of the stairs
+  [-8.85, -2.65, -4.85, 2.85], // studio
+  [2.65, 8.85, -4.85, 2.85], // pit
+  [-2.75, -2.25, -3.6, -2.8], // studio door
+  [2.25, 2.75, -4.65, -3.85], // pit door
+];
+
+/** Floor height at (x, z) reachable from feet height `y`, or null if you can't stand there. */
+function floorAt(x: number, z: number, y: number): number | null {
+  if (inRect(x, z, STAIRS)) {
+    const r = ramp(z);
+    if (Math.abs(r - y) < 0.6) return r;
+    if (y > UP - 0.3 && UPPER.some((u) => inRect(x, z, u))) return UP;
+    return null;
+  }
+  if (y < 1.6) return GROUND.some((r) => inRect(x, z, r)) ? 0 : null;
+  return UPPER.some((r) => inRect(x, z, r)) ? UP : null;
+}
+
+function roomAt(x: number, y: number): RoomId {
+  const up = y - EYE > 1.6;
+  if (x < -2.5) return up ? "studio" : "living";
+  if (x > 2.5) return up ? "mosh" : "work";
+  return up ? "landing" : "hall";
+}
+
+const angDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+export class House {
+  private renderer: THREE.WebGLRenderer;
+  // a live web page on the workroom monitor: an iframe in a CSS 3D layer behind the canvas
+  private css = new CSS3DRenderer();
+  private cssScene = new THREE.Scene();
+  private live: (LiveScreen & { frame: HTMLIFrameElement; loaded: boolean }) | null = null;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(60, 1, 0.05, 60);
+  private rooms: Room[];
+  private hots: Hot[] = [];
+  private hitTargets: THREE.Object3D[] = [];
+  private ray = new THREE.Raycaster();
+  private clock = new THREE.Clock();
+  private raf = 0;
+  private running = false;
+  private visible = true;
+  private onScreen = true;
+  private cleanups: (() => void)[] = [];
+  private reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // view
+  private pos = new THREE.Vector3(...entry);
+  private yaw = 0;
+  private pitch = 0;
+  private path: { to: THREE.Vector3; yaw?: number; pitch?: number }[] = [];
+  private arriveSpot: Spot | null = null;
+  private turnGoal: { yaw: number; pitch: number } | null = null;
+  private keys = new Set<string>();
+  /** On-screen stick for touch: x turns, y walks (-1 forward). */
+  private stick = { x: 0, y: 0 };
+  private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[] }[] = [];
+  private room: RoomId = "hall";
+
+  // tour
+  private touring = false;
+  private tourIndex = -1;
+  private dwell = 0;
+
+  // pointer
+  private drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
+  private hoverAt: { x: number; y: number } | null = null;
+  private hovered: Hot | null = null;
+
+  constructor(private host: HTMLElement, private cb: Callbacks, start?: View) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
+    const cssEl = this.css.domElement;
+    cssEl.style.cssText = "position:absolute;inset:0;pointer-events:none;display:none";
+    host.appendChild(cssEl);
+    r.domElement.style.position = "relative";
+    host.appendChild(r.domElement);
+    this.renderer = r;
+
+    this.scene.background = new THREE.Color("#0c0a09");
+    const pmrem = new THREE.PMREMGenerator(r);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.22;
+    pmrem.dispose();
+    this.scene.add(new THREE.HemisphereLight("#ffe6c7", "#2a1e16", 0.55));
+
+    const ctx: { hots: Hot[]; live?: LiveScreen } = { hots: this.hots };
+    this.rooms = buildHouse(ctx);
+    if (ctx.live) this.mountLive(ctx.live);
+    // A fixed pool of lights, moved to wherever you are. Keeping the count constant avoids shader recompiles,
+    // and lighting only nearby rooms keeps phones fast.
+    for (let i = 0; i < 6; i++) {
+      const pl = new THREE.PointLight("#fff", 0, 1, 1.4);
+      this.pool.push(pl);
+      this.scene.add(pl);
+    }
+    this.rooms.forEach((room) => {
+      this.scene.add(room.group);
+      // doorways stay with the hall (always drawn), so a shut door is still there when its room is culled
+      if (room.group !== this.rooms[0].group)
+        room.group.children.filter((c) => c.userData.doorway).forEach((c) => this.rooms[0].group.add(c));
+      if (room.door) {
+        const d = room.door;
+        this.doors.push({ pivot: d.pivot, open: d.open, a: 0, at: [new THREE.Vector3(...d.inside), new THREE.Vector3(...d.outside)] });
+      }
+    });
+    // porch outside the front door
+    const porch = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: "#1b1714", roughness: 1 }));
+    porch.rotation.x = -Math.PI / 2;
+    porch.position.set(0, -0.01, 6);
+    this.scene.add(porch);
+    this.porch = { pos: [0, 2.9, 4.4], color: "#ffcf94", intensity: 6, distance: 7 };
+
+    this.hots.forEach((h, i) => h.obj.traverse((o) => (o.userData.hot = i)));
+    this.scene.traverse((o) => {
+      if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine) o.raycast = () => {};
+    });
+    this.hitTargets = this.rooms.map((r) => r.group);
+
+    // load the photos: the hall first, the rest a moment later
+    this.rooms[0].lazy.forEach((l) => l.load());
+    const t = window.setTimeout(() => this.rooms.slice(1).forEach((room) => room.lazy.forEach((l) => l.load())), 1200);
+    this.cleanups.push(() => clearTimeout(t));
+
+    this.camera.rotation.order = "YXZ";
+    if (start) {
+      // coming back from a page: stand where the visitor left
+      this.pos.set(...start.pos);
+      this.yaw = start.yaw;
+      this.pitch = start.pitch;
+    } else if (this.reduce) {
+      const s = spots[0];
+      this.pos.set(...s.pos);
+      this.yaw = s.yaw;
+      this.pitch = s.pitch;
+      this.arrive(s);
+    } else {
+      this.yaw = 0;
+      this.pitch = 0.02;
+      const s = spots[0];
+      this.path = [{ to: new THREE.Vector3(0, EYE, 4.2) }, { to: new THREE.Vector3(0, EYE, 2.6) }, { to: new THREE.Vector3(...s.pos), yaw: s.yaw, pitch: s.pitch }];
+      this.arriveSpot = s;
+      this.introWait = 0.9;
+    }
+
+    this.bindInput();
+    const ro = new ResizeObserver(() => this.resize());
+    ro.observe(host);
+    const io = new IntersectionObserver(([e]) => {
+      this.onScreen = e.isIntersecting;
+      this.updateRunning();
+    });
+    io.observe(host);
+    const vis = () => {
+      this.visible = document.visibilityState === "visible";
+      this.updateRunning();
+    };
+    document.addEventListener("visibilitychange", vis);
+    this.cleanups.push(() => {
+      ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", vis);
+    });
+    this.resize();
+    this.updateRunning();
+  }
+
+  private introWait = 0;
+  private pool: THREE.PointLight[] = [];
+  private porch: LightDef;
+  private litKey = "";
+
+  /** Show only the rooms you can see, and give the light pool to the nearest lamps. */
+  private mountLive(l: LiveScreen) {
+    const PX = 1280; // the page lays out at desktop width, then is scaled down onto the screen
+    const frame = document.createElement("iframe");
+    frame.title = "MoshGrid website";
+    frame.tabIndex = -1;
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = `width:${PX}px;height:${Math.round((PX * l.h) / l.w)}px;border:0;background:#000`;
+    const obj = new CSS3DObject(frame);
+    l.hole.updateWorldMatrix(true, false);
+    l.hole.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale);
+    obj.scale.multiplyScalar(l.w / PX);
+    this.cssScene.add(obj);
+    const live = { ...l, frame, loaded: false };
+    frame.addEventListener("load", () => (live.loaded = true));
+    this.live = live;
+  }
+
+  /** Show the live page only in its room, once it has loaded; load it the first time you walk in. */
+  private updateLive() {
+    const l = this.live;
+    if (!l) return;
+    const here = this.room === "work";
+    if (here && !l.frame.src) l.frame.src = l.url;
+    // the layer sits behind the opaque canvas, so it can render while loading; the hole reveals it once loaded
+    l.hole.visible = here && l.loaded;
+    this.css.domElement.style.display = here ? "" : "none";
+    if (here) this.css.render(this.cssScene, this.camera);
+  }
+
+  private cull() {
+    const show = new Set<RoomId>([this.room, "hall", "landing"]);
+    this.rooms.forEach((r, i) => {
+      const d = this.doors.find((x) => x.pivot === r.door?.pivot);
+      if (d && d.a > 0.01 && i > 0) show.add(r.id);
+    });
+    if (this.room === "hall" && this.pos.z > 2.4) {
+      show.clear();
+      show.add("hall");
+      show.add("landing");
+    }
+    this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
+    const key = [...show].sort().join() + Math.round(this.pos.x) + Math.round(this.pos.z) + Math.round(this.pos.y);
+    if (key === this.litKey) return;
+    this.litKey = key;
+    const cands: LightDef[] = [this.porch];
+    this.rooms.forEach((r) => r.group.visible && cands.push(...r.lights));
+    const here = this.pos;
+    const w = (l: LightDef) => {
+      const d = Math.hypot(l.pos[0] - here.x, l.pos[1] - here.y, l.pos[2] - here.z);
+      const same = roomAt(l.pos[0], l.pos[1] + EYE - 1) === this.room;
+      return d - (same ? 6 : 0);
+    };
+    cands.sort((a, b) => w(a) - w(b));
+    this.pool.forEach((pl, i) => {
+      const l = cands[i];
+      if (!l) return void (pl.intensity = 0);
+      pl.position.set(...l.pos);
+      pl.color.set(l.color);
+      pl.intensity = l.intensity;
+      pl.distance = l.distance;
+    });
+  }
+
+  // ---------- public ----------
+  /** Where the visitor stands and looks, to come back to later. */
+  view(): View {
+    return { pos: [this.pos.x, this.pos.y, this.pos.z], yaw: this.yaw, pitch: this.pitch, room: this.room };
+  }
+
+  goSpot(id: string) {
+    const s = spots.find((x) => x.id === id);
+    if (!s) return;
+    this.routeTo(new THREE.Vector3(...s.pos), s.yaw, s.pitch);
+    this.arriveSpot = s;
+  }
+
+  startTour() {
+    this.touring = true;
+    this.cb.onTour(true);
+    const here = spots.findIndex((s) => this.pos.distanceTo(new THREE.Vector3(...s.pos)) < 0.3);
+    this.tourIndex = here >= 0 ? here : -1;
+    this.tourNext();
+  }
+
+  stopTour() {
+    if (!this.touring) return;
+    this.touring = false;
+    this.cb.onTour(false);
+  }
+
+  step(dir: 1 | -1) {
+    const here = spots.findIndex((s) => this.pos.distanceTo(new THREE.Vector3(...s.pos)) < 0.3);
+    const base = here >= 0 ? here : this.tourIndex;
+    const i = (base + dir + spots.length) % spots.length;
+    this.tourIndex = i;
+    this.goSpot(spots[i].id);
+  }
+
+  /** Share of the tour's wait left at this stop: 1 while walking or just arrived, 0 when it moves on. */
+  tourLeft() {
+    if (!this.touring) return 0;
+    if (this.path.length || this.arriveSpot) return 1;
+    return Math.max(0, this.dwell / DWELL);
+  }
+
+  private tourNext() {
+    this.tourIndex = (this.tourIndex + 1) % spots.length;
+    this.goSpot(spots[this.tourIndex].id);
+  }
+
+  // ---------- movement ----------
+  /** Walk to a point, going through doors and up or down the stairs as needed. */
+  private routeTo(target: THREE.Vector3, yaw?: number, pitch?: number) {
+    this.cb.onSpot(null);
+    this.arriveSpot = null;
+    const from = roomAt(this.pos.x, this.pos.y);
+    const to = roomAt(target.x, target.y);
+    const byId = (id: RoomId) => this.rooms.find((r) => r.id === id)!;
+    const v = (p: V3) => new THREE.Vector3(...p);
+    const pts: THREE.Vector3[] = [];
+    const isHall = (id: RoomId) => id === "hall" || id === "landing";
+    const fromUp = this.pos.y - EYE > 1.6;
+    const toUp = target.y - EYE > 1.6;
+    if (from !== to) {
+      if (!isHall(from)) {
+        const d = byId(from).door!;
+        pts.push(v(d.inside), v(d.outside));
+      }
+      if (fromUp !== toUp) {
+        if (toUp) pts.push(v(stairs.bottom), v(stairs.top));
+        else pts.push(v(stairs.top), v(stairs.bottom));
+      }
+      if (toUp && (to === "studio" || to === "landing")) pts.push(v(stairs.landing));
+      if (!isHall(to)) {
+        const d = byId(to).door!;
+        pts.push(v(d.outside), v(d.inside));
+      }
+    }
+    pts.push(target);
+    if (this.reduce) {
+      this.pos.copy(target);
+      if (yaw !== undefined) this.yaw = yaw;
+      if (pitch !== undefined) this.pitch = pitch;
+      this.path = [];
+      this.afterArrive();
+      return;
+    }
+    this.path = pts.map((p, i) => (i === pts.length - 1 ? { to: p, yaw, pitch } : { to: p }));
+  }
+
+  private afterArrive() {
+    if (this.arriveSpot) this.arrive(this.arriveSpot);
+  }
+
+  private arrive(s: Spot) {
+    this.cb.onSpot(s);
+    this.arriveSpot = null;
+    this.dwell = DWELL;
+  }
+
+  private walk(dt: number) {
+    if (this.introWait > 0) {
+      this.introWait -= dt;
+      return;
+    }
+    const seg = this.path[0];
+    if (seg) {
+      const d = seg.to.clone().sub(this.pos);
+      const flat = Math.hypot(d.x, d.z);
+      const len = d.length();
+      const stepLen = SPEED * dt;
+      if (flat > 0.25) {
+        const heading = Math.atan2(-d.x, -d.z);
+        this.yaw += angDiff(this.yaw, heading) * Math.min(1, dt * 5);
+        this.pitch += (0 - this.pitch) * Math.min(1, dt * 3);
+      }
+      if (len <= stepLen) {
+        this.pos.copy(seg.to);
+        this.path.shift();
+        if (!this.path.length) {
+          if (seg.yaw !== undefined) this.turnGoal = { yaw: seg.yaw, pitch: seg.pitch ?? 0 };
+          this.afterArrive();
+        }
+      } else this.pos.addScaledVector(d, stepLen / len);
+    } else if (this.keys.size || this.stick.x || this.stick.y) {
+      const f = (this.keys.has("w") || this.keys.has("arrowup") ? 1 : 0) - (this.keys.has("s") || this.keys.has("arrowdown") ? 1 : 0) - this.stick.y;
+      const s = (this.keys.has("d") ? 1 : 0) - (this.keys.has("a") ? 1 : 0);
+      const turn = (this.keys.has("arrowleft") ? 1 : 0) - (this.keys.has("arrowright") ? 1 : 0) - this.stick.x;
+      this.yaw += turn * dt * 1.8;
+      if (f || s) {
+        const fx = -Math.sin(this.yaw);
+        const fz = -Math.cos(this.yaw);
+        const nx = this.pos.x + (fx * f - fz * s) * SPEED * 0.8 * dt;
+        const nz = this.pos.z + (fz * f + fx * s) * SPEED * 0.8 * dt;
+        const feet = this.pos.y - EYE;
+        const tryMove = (x: number, z: number) => {
+          const fl = floorAt(x, z, feet);
+          if (fl === null) return false;
+          this.pos.set(x, fl + EYE, z);
+          return true;
+        };
+        // slide along walls
+        if (!tryMove(nx, nz) && !tryMove(nx, this.pos.z)) tryMove(this.pos.x, nz);
+      }
+    }
+    if (this.turnGoal) {
+      const k = Math.min(1, dt * 3.5);
+      this.yaw += angDiff(this.yaw, this.turnGoal.yaw) * k;
+      this.pitch += (this.turnGoal.pitch - this.pitch) * k;
+      if (Math.abs(angDiff(this.yaw, this.turnGoal.yaw)) < 0.002) this.turnGoal = null;
+    }
+  }
+
+  // ---------- input ----------
+  private bindInput() {
+    const el = this.renderer.domElement;
+    el.style.touchAction = "none";
+    el.tabIndex = 0;
+    el.setAttribute("aria-label", "A 3D house. Drag to look around, tap the floor to walk, or use the arrow keys.");
+    const down = (e: PointerEvent) => {
+      this.drag = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false };
+      el.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      const rect = el.getBoundingClientRect();
+      this.hoverAt = e.pointerType === "mouse" ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
+      if (!this.drag) return;
+      const dx = e.clientX - this.drag.x;
+      const dy = e.clientY - this.drag.y;
+      if (!this.drag.moved && Math.hypot(dx, dy) < 6) return;
+      if (!this.drag.moved) {
+        this.drag.moved = true;
+        this.userTookOver();
+      }
+      const k = e.pointerType === "mouse" ? 0.004 : 0.006;
+      this.yaw = this.drag.yaw + dx * k;
+      this.pitch = THREE.MathUtils.clamp(this.drag.pitch + dy * k, -0.9, 0.9);
+      this.turnGoal = null;
+      el.style.cursor = "grabbing";
+    };
+    const up = (e: PointerEvent) => {
+      const d = this.drag;
+      this.drag = null;
+      el.style.cursor = "";
+      if (d && !d.moved) this.click(e);
+    };
+    const cancel = () => {
+      this.drag = null;
+    };
+    const leave = () => {
+      this.hoverAt = null;
+    };
+    const kd = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (!this.onScreen || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      const k = e.key.toLowerCase();
+      if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) return;
+      if (t !== el && t !== document.body) return; // don't hijack keys meant for buttons
+      e.preventDefault();
+      if (!this.keys.size) this.userTookOver();
+      this.path = [];
+      this.keys.add(k);
+    };
+    const ku = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
+    const blur = () => this.keys.clear();
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", cancel);
+    el.addEventListener("pointerleave", leave);
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", blur);
+    this.cleanups.push(() => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("pointerleave", leave);
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", blur);
+    });
+  }
+
+  /** Touch stick, each axis -1..1. */
+  setStick(x: number, y: number) {
+    const was = this.stick.x || this.stick.y;
+    if ((x || y) && !was && !this.keys.size) {
+      this.userTookOver();
+      this.path = [];
+    }
+    this.stick = { x, y };
+  }
+
+  private userTookOver() {
+    this.stopTour();
+    this.introWait = 0;
+    if (this.path.length) this.path = [];
+    this.turnGoal = null;
+    this.cb.onSpot(null);
+  }
+
+  private pick(x: number, y: number) {
+    const el = this.renderer.domElement;
+    const ndc = new THREE.Vector2((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1);
+    this.ray.setFromCamera(ndc, this.camera);
+    this.ray.far = 14;
+    return this.ray.intersectObjects(this.hitTargets, true)[0];
+  }
+
+  private hotOf(o: THREE.Object3D | undefined): Hot | null {
+    let n: THREE.Object3D | null = o ?? null;
+    while (n) {
+      if (n.userData.hot !== undefined) return this.hots[n.userData.hot as number];
+      n = n.parent;
+    }
+    return null;
+  }
+
+  private click(e: PointerEvent) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const hit = this.pick(e.clientX - rect.left, e.clientY - rect.top);
+    if (!hit) return;
+    const h = this.hotOf(hit.object);
+    if (h) {
+      this.cb.onHover(null, 0, 0);
+      if ("spot" in h.action) {
+        this.stopTour();
+        this.goSpot(h.action.spot);
+      } else this.cb.onAction(h.action, h.label);
+      return;
+    }
+    // walk to a spot on the floor
+    if (!hit.face) return;
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    if (n.y < 0.8) return;
+    const p = hit.point;
+    const level = p.y > 1.6 ? UP : 0;
+    const fl = floorAt(p.x, p.z, level === UP && !inRect(p.x, p.z, STAIRS) ? UP : level);
+    if (fl === null || Math.abs(p.y - fl) > 0.15) return;
+    this.stopTour();
+    this.turnGoal = null;
+    this.routeTo(new THREE.Vector3(p.x, fl + EYE, p.z));
+  }
+
+  // ---------- loop ----------
+  private resize() {
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.css.setSize(w, h);
+    const a = w / h;
+    this.camera.aspect = a;
+    this.camera.fov = a < 0.8 ? 78 : a < 1.2 ? 68 : 58;
+    this.camera.updateProjectionMatrix();
+    this.render(0);
+  }
+
+  private updateRunning() {
+    const on = this.visible && this.onScreen;
+    if (on === this.running) return;
+    this.running = on;
+    if (on) {
+      this.clock.getDelta();
+      const loop = () => {
+        this.render(Math.min(this.clock.getDelta(), 0.05));
+        this.raf = requestAnimationFrame(loop);
+      };
+      this.raf = requestAnimationFrame(loop);
+    } else cancelAnimationFrame(this.raf);
+  }
+
+  private render(dt: number) {
+    const t = this.clock.elapsedTime;
+    this.walk(dt);
+
+    // tour dwell
+    if (this.touring && !this.path.length && !this.arriveSpot && this.dwell > 0) {
+      this.dwell -= dt;
+      if (this.dwell <= 0) this.tourNext();
+    }
+
+    // doors open as you come near
+    this.doors.forEach((d) => {
+      const near = d.at.some((p) => Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 2.4 && Math.abs(p.y - this.pos.y) < 1.5);
+      const goal = near ? 1 : 0;
+      d.a += (goal - d.a) * Math.min(1, dt * (this.reduce ? 60 : 3));
+      d.pivot.rotation.y = (d.pivot.userData.base ??= d.pivot.rotation.y) + d.open * d.a;
+    });
+
+    const room = roomAt(this.pos.x, this.pos.y);
+    if (room !== this.room) {
+      this.room = room;
+      this.cb.onRoom(room);
+    }
+    this.cull();
+
+    const beat = isPlaying() ? Math.exp(-secondsSinceKick() * 7) : 0;
+    this.rooms.forEach((r) => r.update?.(t, dt, beat));
+
+    // subtle head bob while walking
+    const walking = this.path.length > 0 || (this.keys.size > 0 && dt > 0);
+    const bob = walking && !this.reduce ? Math.sin(t * 9) * 0.012 : 0;
+    this.camera.position.set(this.pos.x, this.pos.y + bob, this.pos.z);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+
+    // hover
+    if (this.hoverAt && !this.drag) {
+      const hit = this.pick(this.hoverAt.x, this.hoverAt.y);
+      const h = hit ? this.hotOf(hit.object) : null;
+      if (h !== this.hovered) {
+        this.hovered = h;
+        this.renderer.domElement.style.cursor = h ? "pointer" : "";
+      }
+      this.cb.onHover(h ? { label: h.label, blurb: h.blurb } : null, this.hoverAt.x, this.hoverAt.y);
+    } else if (this.hovered) {
+      this.hovered = null;
+      this.cb.onHover(null, 0, 0);
+    }
+
+    this.renderer.render(this.scene, this.camera);
+    this.updateLive();
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.running = false;
+    this.cleanups.forEach((c) => c());
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.geometry) return;
+      m.geometry.dispose();
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach((mt) => {
+        (mt as THREE.MeshStandardMaterial).map?.dispose();
+        mt?.dispose();
+      });
+    });
+    this.scene.environment?.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+    this.css.domElement.remove();
+  }
+}

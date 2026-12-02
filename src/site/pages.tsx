@@ -1,0 +1,486 @@
+import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
+import { PageHead, VIEW_KEY } from "./Layout";
+import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
+import type { House, View } from "./house/House";
+import type { Action, RoomId, Spot } from "./house/rooms";
+
+const HouseCanvas = lazy(() => import("./three/react"));
+
+const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
+
+// Touch stick: drag the knob up to walk, sideways to turn. Only shown on touch screens (CSS).
+function Stick({ api }: { api: MutableRefObject<House | null> }) {
+  const knob = useRef<HTMLSpanElement>(null);
+  const origin = useRef<{ x: number; y: number; id: number } | null>(null);
+  const R = 36;
+  const set = (dx: number, dy: number) => {
+    const len = Math.hypot(dx, dy);
+    if (len > R) { dx *= R / len; dy *= R / len; }
+    if (knob.current) knob.current.style.transform = `translate(${dx}px, ${dy}px)`;
+    // small dead zone so a resting thumb doesn't drift
+    const ax = (v: number) => (Math.abs(v) < 6 ? 0 : v / R);
+    api.current?.setStick(ax(dx), ax(dy));
+  };
+  const end = () => {
+    origin.current = null;
+    set(0, 0);
+  };
+  // hidden mid-drag (a card opened): stop walking
+  useEffect(() => () => api.current?.setStick(0, 0), [api]);
+  return (
+    <div
+      className="house-stick"
+      role="presentation"
+      onPointerDown={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        origin.current = { x: r.left + r.width / 2, y: r.top + r.height / 2, id: e.pointerId };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        set(e.clientX - origin.current.x, e.clientY - origin.current.y);
+      }}
+      onPointerMove={(e) => {
+        const o = origin.current;
+        if (o && o.id === e.pointerId) set(e.clientX - o.x, e.clientY - o.y);
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+    >
+      <span ref={knob} />
+    </div>
+  );
+}
+
+// ---------------- Home ----------------
+export function Home() {
+  const api = useRef<House | null>(null);
+  const { state } = useLocation();
+  // came back from a page: stand where the visitor left
+  const [start] = useState<View | undefined>(() => {
+    if (!(state as { back?: boolean } | null)?.back) return undefined;
+    try {
+      return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [room, setRoom] = useState<RoomId>(start?.room ?? "hall");
+  const [hover, setHover] = useState<{ label: string; blurb: string; x: number; y: number } | null>(null);
+  const [card, setCard] = useState<{ title: string; text: string; page?: string; href?: string; cta?: string } | null>(null);
+  const [touring, setTouring] = useState(false);
+  const [map, setMap] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const bar = useRef<HTMLElement>(null);
+
+  // while touring, the card's bar shows how long until the next stop (read straight from the house, no re-renders)
+  useEffect(() => {
+    if (!touring) return;
+    let raf = 0;
+    const tick = () => {
+      if (bar.current) bar.current.style.transform = `scaleX(${api.current?.tourLeft() ?? 0})`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [touring]);
+
+  useEffect(() => () => stopBeat(), []);
+
+  const toggleBeat = () => {
+    if (isPlaying()) stopBeat();
+    else startBeat();
+    setPlaying(isPlaying());
+  };
+
+  const callbacks = {
+    onHover: (h: { label: string; blurb: string } | null, x: number, y: number) => setHover(h ? { ...h, x, y } : null),
+    onSpot: (s: Spot | null) => setCard(s ? { title: s.title, text: s.caption, page: s.page, href: s.href, cta: s.cta } : null),
+    onAction: (a: Action, label: string) => {
+      if ("beat" in a) return toggleBeat();
+      if ("href" in a) return setCard({ title: label, text: "", href: a.href, cta: a.cta });
+      if ("page" in a) {
+        const page = pages.find((p) => p.path === a.page);
+        setCard({ title: label, text: page?.blurb ?? "", page: a.page });
+      }
+    },
+    onTour: setTouring,
+    onRoom: setRoom,
+  };
+
+  const go = (id: string) => {
+    setMap(false);
+    api.current?.stopTour();
+    api.current?.goSpot(id);
+  };
+
+  return (
+    <>
+      <section className="house">
+        <Suspense fallback={null}>
+          <HouseCanvas className="house-canvas" api={api} callbacks={callbacks} start={start} />
+        </Suspense>
+        {hover && (
+          <div className="room-tip" style={{ left: hover.x, top: hover.y }} role="presentation">
+            <strong>{hover.label}</strong>
+            <span>{hover.blurb}</span>
+          </div>
+        )}
+
+        <div className="house-id">
+          <h1>Gagan Deep Singh</h1>
+          <p>Product engineer at Shuru. Indie hacker building MoshGrid. I host meetups in Delhi NCR and go to every gig I can.</p>
+          <p className="house-hint house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</p>
+          <p className="house-hint house-hint-touch">Drag to look around. Tap the floor or a door sign to walk there, or use the stick.</p>
+        </div>
+
+        {card && (
+          <div className="house-card" aria-live="polite">
+            <h2>{card.title}</h2>
+            {card.text && <p>{card.text}</p>}
+            {card.href && <a className="btn btn-brass" href={card.href} {...ext}>{card.cta}</a>}
+            {card.page && <Link className="btn btn-brass" to={card.page}>Open {pages.find((p) => p.path === card.page)?.title ?? "page"}</Link>}
+            {touring && (
+              <div className="tour-next">
+                <span className="tour-bar" role="presentation"><i ref={bar} /></span>
+                <button type="button" className="btn btn-line" onClick={() => api.current?.step(1)}>Next stop</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {map && (
+          <div className="house-map" role="dialog" aria-label="Rooms">
+            {floors.map((f) => (
+              <div key={f.name}>
+                <h2>{f.name}</h2>
+                <div className="plan">
+                  {f.rooms.map((r) => (
+                    <button key={r.id} type="button" className={`plan-room plan-${r.id}`} data-here={room === r.id} onClick={() => go(r.spot)}>
+                      {r.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div>
+              <h2>Pages</h2>
+              <ul className="plan-pages">
+                {pages.map((p) => (
+                  <li key={p.key}><Link to={p.path}>{p.title}</Link></li>
+                ))}
+              </ul>
+            </div>
+            <a className="plan-email" href={links.email}>Say hi: {links.emailLabel}</a>
+          </div>
+        )}
+
+        {!map && <Stick api={api} />}
+
+        <div className="house-bar">
+          <button type="button" className="btn btn-brass" aria-label={touring ? "Pause the tour" : "Take the tour"} onClick={() => (touring ? api.current?.stopTour() : api.current?.startTour())}>
+            <span className="wide">{touring ? "Pause the tour" : "Take the tour"}</span>
+            <span className="narrow">{touring ? "Pause" : "Tour"}</span>
+          </button>
+          <button type="button" className="btn btn-line btn-icon" aria-label="Previous stop" onClick={() => { api.current?.stopTour(); api.current?.step(-1); }}>‹</button>
+          <button type="button" className="btn btn-line btn-icon" aria-label="Next stop" onClick={() => { api.current?.stopTour(); api.current?.step(1); }}>›</button>
+          <button type="button" className="btn btn-line" aria-expanded={map} onClick={() => setMap(!map)}>Rooms</button>
+          <button type="button" className="btn btn-line btn-beat" aria-pressed={playing} aria-label={playing ? "Stop the beat" : "Play a beat"} onClick={toggleBeat}>
+            <span className="eq" data-on={playing} aria-hidden="true"><i /><i /><i /></span>
+            <span className="wide" aria-hidden="true">{playing ? "Stop the beat" : "Play a beat"}</span>
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+const floors: { name: string; rooms: { id: RoomId; name: string; spot: string }[] }[] = [
+  {
+    name: "Upstairs",
+    rooms: [
+      { id: "studio", name: "Studio", spot: "studio" },
+      { id: "landing", name: "Reading nook", spot: "landing" },
+      { id: "mosh", name: "The pit", spot: "mosh" },
+    ],
+  },
+  {
+    name: "Downstairs",
+    rooms: [
+      { id: "living", name: "Living room", spot: "living" },
+      { id: "hall", name: "Hallway", spot: "hall" },
+      { id: "work", name: "Workroom", spot: "work" },
+    ],
+  },
+];
+
+// ---------------- Studio ----------------
+export function Studio() {
+  return (
+    <main className="wrap">
+      <PageHead
+        title="Studio"
+        intro="I make electronic music at night, mostly in Ableton with too many synths open. Four albums and six singles on Spotify since 2021, and a spot on Khamsin’s Riot remix."
+        mini={{ type: "sleeve", cover: releases[0].cover, label: releases[0].title }}
+      >
+        <div className="row">
+          <a className="btn btn-brass" href={links.spotify} {...ext}>Listen on Spotify</a>
+          <a className="btn btn-line" href={links.instagramMusic} {...ext}>My music Instagram</a>
+        </div>
+      </PageHead>
+
+      <section className="studio-block">
+        <h2 className="section-title">Releases</h2>
+        <ul className="releases">
+          {releases.map((r) => (
+            <li key={r.title}>
+              <a href={r.href} {...ext}>
+                <img src={r.cover} alt={`${r.title} cover`} loading="lazy" />
+                <span className="rel-title">{r.title}</span>
+                <span className="meta">{r.kind}, {r.year}{r.note ? `. ${r.note}` : ""}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="studio-block">
+        <h2 className="section-title">From the studio</h2>
+        <p className="studio-lede">Short clips of whatever I’m cooking at 3 AM. Tap one to watch it on Instagram.</p>
+        <ul className="clips">
+          {studioClips.map((c) => <ClipCard key={c.href} c={c} />)}
+        </ul>
+      </section>
+
+      <section className="studio-block">
+        <h2 className="section-title">Front row</h2>
+        <p className="studio-lede">
+          I go to every gig I can. Last year’s Spotify Wrapped for artists: 1.26K listeners and 4.43K streams across 76 countries.{" "}
+          <a href={notes.find((n) => n.title.startsWith("Five days"))?.href} {...ext}>Five days of January</a> is what Lollapalooza did to me.
+        </p>
+        <ul className="clips">
+          <li className="clip">
+            <figure>
+              <img src="/me/spotify-wrapped.jpg" style={{ objectFit: "contain" }} alt="Spotify Wrapped for artists: 1.26K listeners, 4.43K streams, 289 hours, 76 countries" loading="lazy" />
+              <figcaption>Spotify Wrapped, for artists</figcaption>
+            </figure>
+          </li>
+          {gigs.map((c) => <ClipCard key={c.href} c={c} />)}
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+function ClipCard({ c }: { c: Clip }) {
+  return (
+    <li className="clip">
+      <a href={c.href} {...ext}>
+        <figure>
+          <img src={c.img} alt={c.title} loading="lazy" />
+          <figcaption>{c.title}</figcaption>
+        </figure>
+      </a>
+    </li>
+  );
+}
+
+// ---------------- Work ----------------
+export function Work() {
+  const [open, setOpen] = useState(0);
+  return (
+    <main className="wrap">
+      <PageHead
+        title="Work"
+        intro="Six records in the crate so far, newest on top. Open one to read the liner notes."
+        mini={{ type: "prints", pics: [{ src: "/me/desk-bugs.jpg", ratio: 1.17 }, { src: "/me/devfest-grow.jpg", ratio: 0.75 }] }}
+      />
+      <ol className="tracklist">
+        {tracks.map((t, i) => {
+          const isOpen = open === i;
+          const id = `track-${i}`;
+          return (
+            <li key={id} className="tl" data-open={isOpen}>
+              <button type="button" className="tl-head" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(isOpen ? -1 : i)}>
+                <span className="tl-side">{String.fromCharCode(65 + Math.floor(i / 3))}{(i % 3) + 1}</span>
+                <span className="tl-main">
+                  <span className="tl-role">{t.role}</span>
+                  <span className="tl-where">{t.where}, {t.place}</span>
+                </span>
+                <span className="tl-when">
+                  {t.now && <span className="tag-now">On the platter</span>}
+                  {t.when}
+                </span>
+              </button>
+              <div id={id} className="tl-body" hidden={!isOpen}>
+                <ul>{t.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+                {t.stack && <p className="meta">{t.stack.join(", ")}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </main>
+  );
+}
+
+// ---------------- Projects ----------------
+export function Projects() {
+  return (
+    <main className="wrap">
+      <PageHead
+        title="Projects"
+        intro="A shoebox of mixtapes: side projects, Chrome extensions, agent skills and the odd tribute page."
+        mini={{ type: "screens", pics: projects.filter((p) => p.img).map((p) => ({ src: p.img!, ratio: 1.68 })) }}
+      />
+      <ul className="tapes">
+        {projects.map((p) => (
+          <li key={p.title} className="tape">
+            {p.img && <img className="tape-shot" src={p.img} alt={`${p.title}, screenshot`} loading="lazy" />}
+            <div className="tape-label">
+              <span className="tape-kind">{p.kind}</span>
+              <h3><a className="card-link" href={p.live ?? p.href} {...ext}>{p.title}</a></h3>
+            </div>
+            <p>{p.body}</p>
+            <div className="tape-links">
+              {p.live && <a href={p.live} {...ext}>Open it</a>}
+              <a href={p.href} {...ext}>Source on GitHub</a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+// ---------------- Photos ----------------
+export function Photos() {
+  const [index, setIndex] = useState<number | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (index !== null && !d.open) d.showModal();
+    if (index === null && d.open) d.close();
+  }, [index]);
+
+  const step = (dir: number) => setIndex((i) => (i === null ? i : (i + dir + photos.length) % photos.length));
+  const current = index !== null ? photos[index] : null;
+
+  return (
+    <main className="wrap">
+      <PageHead
+        title="Photos"
+        intro={<>Sunsets, mountains and small things, all shot by me and free to use on <a href={links.unsplash} {...ext}>Unsplash</a>.</>}
+        mini={{ type: "prints", pics: photos.slice(0, 8).map((p) => ({ src: photoSrc(p.id, 700), ratio: p.ratio })) }}
+      />
+      <ul className="gallery">
+        {photos.map((p, i) => (
+          <li key={p.id}>
+            <button type="button" className="gallery-item" onClick={() => setIndex(i)} aria-label={`Open: ${p.alt}`}>
+              <img src={photoSrc(p.id, 700)} alt={p.alt} loading="lazy" style={{ aspectRatio: String(p.ratio) }} />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <dialog
+        ref={dialog}
+        className="lightbox"
+        onClose={() => setIndex(null)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") step(1);
+          if (e.key === "ArrowLeft") step(-1);
+        }}
+      >
+        {current && (
+          <figure>
+            <img src={photoSrc(current.id, 1800)} alt={current.alt} />
+            <figcaption>
+              <span>{current.alt}</span>
+              <a href={`https://unsplash.com/photos/${current.page}`} {...ext}>View on Unsplash</a>
+            </figcaption>
+          </figure>
+        )}
+        <div className="lightbox-controls">
+          <button type="button" className="btn btn-line" onClick={() => step(-1)}>Previous</button>
+          <button type="button" className="btn btn-line" onClick={() => step(1)}>Next</button>
+          <button type="button" className="btn btn-brass" onClick={() => setIndex(null)}>Close</button>
+        </div>
+      </dialog>
+    </main>
+  );
+}
+
+// ---------------- Notes ----------------
+export function Notes() {
+  const [filter, setFilter] = useState<"All" | "LinkedIn" | "Blog">("All");
+  const shown = notes.filter((n) => filter === "All" || n.source === filter);
+  return (
+    <main className="wrap">
+      <PageHead
+        title="Notes"
+        intro="Things I’ve written on LinkedIn and my blog: meetups, music, career moves and staying sane online."
+        mini={{ type: "cork", notes: notes.map((n) => n.title) }}
+      />
+      <div className="filters" role="group" aria-label="Filter notes">
+        {(["All", "LinkedIn", "Blog"] as const).map((f) => (
+          <button key={f} type="button" className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+            {f}
+          </button>
+        ))}
+      </div>
+      <ul className="notes">
+        {shown.map((n) => (
+          <li key={n.title} className="note">
+            <p className="meta">{n.when}, on {n.source}</p>
+            <h3><a className="card-link" href={n.href} {...ext}>{n.title}</a></h3>
+            <p>{n.body}</p>
+            <a href={n.href} {...ext}>{n.source === "Blog" ? "Read on the blog" : "Read on LinkedIn"}</a>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+// ---------------- Community ----------------
+export function Community() {
+  return (
+    <main className="wrap">
+      <PageHead
+        title="Community"
+        intro="Big meetups keep conversations shallow, so I run small ones where people actually become friends."
+        mini={{ type: "prints", pics: [{ src: "/me/meetup-table.jpg", ratio: 1.77 }, { src: "/shots/dd-meetup-2.jpg", ratio: 1.29 }, { src: "/me/meetup-selfie.jpg", ratio: 1.33 }] }}
+      />
+      <ul className="shot-grid">
+        {meetupShots.map((src) => (
+          <li key={src}><img src={src} alt="Group photo from a meetup Gagan hosted" loading="lazy" /></li>
+        ))}
+      </ul>
+      <ul className="crowd">
+        {communities.map((c) => (
+          <li key={c.name} className="crowd-item">
+            <p className="meta">{c.role}, {c.when}</p>
+            <h3>{c.name}</h3>
+            <p>{c.body}</p>
+            {c.href && <a href={c.href} {...ext}>Visit the site</a>}
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+const meetupShots = ["/shots/dd-meetup-2.jpg", "/me/meetup-selfie.jpg", "/me/meetup-arch.jpg", "/me/meetup-kneel.jpg", "/me/meetup-table.jpg", "/me/meetup-cafe.jpg"];
+
+// ---------------- 404 ----------------
+export function Missing() {
+  return (
+    <main className="wrap missing">
+      <h1>Skipped track</h1>
+      <p>There’s nothing at this address. The room has everything else.</p>
+      <Link className="btn btn-brass" to="/">Back to the room</Link>
+    </main>
+  );
+}
