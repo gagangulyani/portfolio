@@ -36,7 +36,7 @@
 | Lighthouse beam | One revolution every 10 s | Constant speed. |
 | Windmill sails | 12 rpm | |
 | Boat | Bobs with the lake's chop, T = 3 s, 0.05 m | |
-| Lightning | A strike is 2–4 flickers within 0.6 s | Strikes come every 6–14 s at night and every 18–30 s by day. |
+| Lightning | A strike is 2–3 flickers within 0.6 s (never more than three flashes a second: WCAG 2.3.1) | Strikes come every 6–14 s at night and every 18–30 s by day. |
 | Grass | Sways at about 0.5 Hz, with gusts that travel across the meadow at 3 m/s | |
 
 **One light source for everything:** the sun disc, floor patches, shafts and directional light all come from `preset.sunDir`.
@@ -167,7 +167,7 @@
     - `|swell|` ≤ 0.9 everywhere.
   - **Lightning:**
     - `lightning(t, false, true)` is 0 for every t (reduced motion);
-    - over 600 s at night there are 43–100 strikes, each 2–4 flickers inside 0.6 s;
+    - over 600 s at night there are 43–100 strikes, each 2–3 flickers inside 0.6 s;
     - over 600 s by day there are 20–34 strikes;
     - the value is never above 1.
   - **Beam:** `beamAngle(10)` equals `beamAngle(0)`, and `beamAngle(2.5)` is π/2.

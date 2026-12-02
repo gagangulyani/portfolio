@@ -91,7 +91,7 @@ describe("lightning", () => {
     for (let t = 0; t < 600; t += 0.05) expect(lightning(t, true, true)).toBe(0);
   });
 
-  it("strikes every 6-14 s at night and every 18-30 s by day, each 2-4 flickers inside 0.6 s", () => {
+  it("strikes every 6-14 s at night and every 18-30 s by day, each 2-3 flickers inside 0.6 s", () => {
     const night = strikesBetween(0, 600, true);
     expect(night.length).toBeGreaterThanOrEqual(43);
     expect(night.length).toBeLessThanOrEqual(100);
@@ -100,11 +100,18 @@ describe("lightning", () => {
     expect(day.length).toBeLessThanOrEqual(34);
     for (const s of [...night, ...day]) {
       expect(s.flickers.length).toBeGreaterThanOrEqual(2);
-      expect(s.flickers.length).toBeLessThanOrEqual(4);
+      expect(s.flickers.length).toBeLessThanOrEqual(3);
       for (const f of s.flickers) {
         expect(f).toBeGreaterThanOrEqual(s.start);
         expect(f).toBeLessThan(s.start + 0.6);
       }
+    }
+  });
+
+  it("never flashes more than 3 times in any one second (WCAG 2.3.1)", () => {
+    for (const night of [true, false]) {
+      const all = strikesBetween(0, 600, night).flatMap((s) => s.flickers);
+      for (const f of all) expect(all.filter((g) => g >= f && g < f + 1).length).toBeLessThanOrEqual(3);
     }
   });
 

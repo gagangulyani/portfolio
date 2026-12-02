@@ -64,6 +64,7 @@ They want it gorgeous outside, with sun rays through the windows. They want noth
   - no lightning flashes, just a steady dim storm glow;
   - dust motes are still.
 - The outside world (both sides) gets 40 draw calls or fewer in any view.
+- Lightning never flashes more than three times in any one second (WCAG 2.3.1), for every visitor.
 - No attribution lines in commits.
 
 ## Approaches considered

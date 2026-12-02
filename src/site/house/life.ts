@@ -95,7 +95,7 @@ export function swell(x: number, z: number, t: number): number {
 
 export type Strike = { start: number; flickers: number[] };
 const strikeCache = new Map<boolean, Strike[]>();
-/** Lightning strikes that start in [t0, t1): every 6-14 s at night, every 18-30 s by day; each 2-4 flickers in 0.6 s. */
+/** Lightning strikes that start in [t0, t1): every 6-14 s at night, every 18-30 s by day; each 2-3 flickers in 0.6 s. */
 export function strikesBetween(t0: number, t1: number, night: boolean): Strike[] {
   const list = strikeCache.get(night) ?? [];
   strikeCache.set(night, list);
@@ -105,7 +105,7 @@ export function strikesBetween(t0: number, t1: number, night: boolean): Strike[]
     const k = list.length;
     const prev = k ? list[k - 1].start : 0;
     const start = prev + gap[0] + hash(seed, k * 5) * (gap[1] - gap[0]);
-    const n = 2 + Math.floor(hash(seed, k * 5 + 1) * 3);
+    const n = 2 + Math.floor(hash(seed, k * 5 + 1) * 2); // at most 3: no more than three flashes a second (WCAG 2.3.1)
     const flickers = Array.from({ length: n }, (_, j) => start + (j / n) * 0.5 + hash(seed, k * 5 + 2 + j) * 0.05);
     list.push({ start, flickers });
   }
