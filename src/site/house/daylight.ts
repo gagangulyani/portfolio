@@ -22,26 +22,33 @@ export type Preset = {
   exposure: number;
   cityLights: number;
   stars: number;
+  /** The storm front over the sea to the north. */
+  storm: string;
+  /** How much lightning shows, 0..1 (dim by day, clear at night). */
+  stormGlow: number;
 };
 
 export const PRESETS: Record<PresetName, Preset> = {
   morning: {
     skyTop: "#8fc3ff", skyHorizon: "#f4f7ff",
-    sunDir: [0.8, 0.6, 0.3], sunColor: "#fff4e0", sun: 1.6,
+    sunDir: [0.55, 0.35, 0.75], sunColor: "#fff4e0", sun: 1.6,
     hemiSky: "#cfe3ff", hemiGround: "#a08a70", hemi: 0.9,
     lamps: 0.35, patchColor: "#fff6e0", patch: 0.35, exposure: 1.0, cityLights: 0, stars: 0,
+    storm: "#5d6b7a", stormGlow: 0.25,
   },
   golden: {
     skyTop: "#5b6fa8", skyHorizon: "#ffb36b",
-    sunDir: [-0.9, 0.3, 0.25], sunColor: "#ffb46b", sun: 2.0,
+    sunDir: [-0.5, 0.12, 0.85], sunColor: "#ffb46b", sun: 2.0,
     hemiSky: "#ffd2a0", hemiGround: "#5a3a2a", hemi: 0.7,
     lamps: 0.75, patchColor: "#ffb46b", patch: 0.45, exposure: 1.05, cityLights: 0.4, stars: 0,
+    storm: "#4a3a5c", stormGlow: 0.5,
   },
   night: {
     skyTop: "#070b1a", skyHorizon: "#1b2340",
-    sunDir: [0.3, 1, -0.5], sunColor: "#8fa8ff", sun: 0.25,
+    sunDir: [-0.3, 0.6, 0.75], sunColor: "#8fa8ff", sun: 0.25,
     hemiSky: "#2a3550", hemiGround: "#100c0a", hemi: 0.35,
     lamps: 1.0, patchColor: "#9fb4ff", patch: 0.08, exposure: 1.05, cityLights: 1, stars: 1,
+    storm: "#0d1018", stormGlow: 1,
   },
 };
 
@@ -88,15 +95,73 @@ function softRect() {
   return tex;
 }
 
+/**
+ * The sky dome: the preset's gradient over the south, a storm front over the north (with lightning glowing
+ * inside it), and the sun (or the moon) where `sunDir` points, so the disc, the light and the window patches agree.
+ */
+function skyMaterial() {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      top: { value: new THREE.Color() },
+      horizon: { value: new THREE.Color() },
+      storm: { value: new THREE.Color() },
+      sunColor: { value: new THREE.Color() },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) },
+      glow: { value: 1 },
+      night: { value: 0 },
+      flash: { value: 0 },
+      time: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 top, horizon, storm, sunColor, sunDir;
+      uniform float glow, night, flash, time;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+      }
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 col = mix(horizon, top, smoothstep(0.0, 0.6, d.y));
+        // the storm: banked cloud over the north, heaviest low down, drifting slowly east
+        float north = smoothstep(0.1, -0.6, d.z) * (1.0 - smoothstep(0.5, 0.8, d.y));
+        vec2 q = d.xz / (d.y + 0.35) * 2.2 + vec2(time * 0.01, 0.0);
+        float billow = noise(q) * 0.6 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.1;
+        float cloud = north * smoothstep(0.25, 0.75, billow + north * 0.35);
+        col = mix(col, storm * (0.8 + 0.4 * billow), cloud * 0.92);
+        // lightning lights the cloud from inside
+        col += vec3(0.55, 0.6, 0.85) * flash * cloud * (0.4 + billow);
+        // the sun (or the moon at night): a disc and a soft glow
+        float s = max(dot(d, sunDir), 0.0);
+        float disc = smoothstep(mix(0.9994, 0.99965, night), mix(0.9997, 0.9999, night), s);
+        col += sunColor * (pow(s, 48.0) * glow * (1.0 - cloud) + pow(s, 6.0) * glow * 0.15);
+        col = mix(col, mix(vec3(1.0, 0.97, 0.9), vec3(0.85, 0.88, 0.95), night), disc * (1.0 - cloud * 0.85));
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 export class Daylight {
   current: Preset;
   private from: Preset;
   private to: Preset;
   private t = 1;
   private reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  private sky: THREE.Mesh;
-  private skyCanvas = document.createElement("canvas");
-  private skyTex: THREE.CanvasTexture;
+  private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  /** Lightning in the sky, 0..1: set by the storm each frame. */
+  flash = 0;
   private sun = new THREE.DirectionalLight("#fff", 1);
   private hemi = new THREE.HemisphereLight("#fff", "#000", 1);
   private patches: { def: WindowDef; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> }[] = [];
@@ -105,14 +170,7 @@ export class Daylight {
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, start: PresetName = "night") {
     this.current = this.from = this.to = { ...PRESETS[start] };
-    this.skyCanvas.width = 4;
-    this.skyCanvas.height = 128;
-    this.skyTex = new THREE.CanvasTexture(this.skyCanvas);
-    this.skyTex.colorSpace = THREE.SRGBColorSpace;
-    this.sky = new THREE.Mesh(
-      new THREE.SphereGeometry(90, 32, 16),
-      new THREE.MeshBasicMaterial({ map: this.skyTex, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false }),
-    );
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), skyMaterial());
     this.sky.renderOrder = -1;
     this.sky.raycast = () => {};
     scene.add(this.sky, this.sun, this.sun.target, this.hemi);
@@ -134,6 +192,9 @@ export class Daylight {
   }
 
   update(dt: number) {
+    const u = this.sky.material.uniforms;
+    u.time.value += dt;
+    u.flash.value = this.flash * this.current.stormGlow;
     if (this.t >= 1) return;
     this.t = Math.min(1, this.t + dt);
     this.current = mix(this.from, this.to, this.t);
@@ -174,14 +235,14 @@ export class Daylight {
 
   private apply() {
     const p = this.current;
-    const g = this.skyCanvas.getContext("2d")!;
-    const grad = g.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0, p.skyTop);
-    grad.addColorStop(0.5, p.skyHorizon);
-    grad.addColorStop(1, p.skyHorizon);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 4, 128);
-    this.skyTex.needsUpdate = true;
+    const u = this.sky.material.uniforms;
+    u.top.value.set(p.skyTop);
+    u.horizon.value.set(p.skyHorizon);
+    u.storm.value.set(p.storm);
+    u.sunColor.value.set(p.sunColor);
+    (u.sunDir.value as THREE.Vector3).set(...p.sunDir).normalize();
+    u.glow.value = p.sun / 2;
+    u.night.value = p.stars;
     this.sun.color.set(p.sunColor);
     this.sun.intensity = p.sun;
     this.sun.position.set(...p.sunDir).multiplyScalar(20);

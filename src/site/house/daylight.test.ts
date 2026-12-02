@@ -35,3 +35,26 @@ describe("mix", () => {
     expect(mix({ ...a, sun: 1 }, { ...b, sun: 3 }, 0.5).sun).toBe(2);
   });
 });
+
+describe("the sun and the storm", () => {
+  it("puts the day sun low in the southern sky: east in the morning, west at golden hour", () => {
+    for (const name of ["morning", "golden"] as const) {
+      const [x, y, z] = PRESETS[name].sunDir;
+      const n = Math.hypot(x, y, z);
+      expect(z / n).toBeGreaterThan(0.5);
+      expect(y / n).toBeGreaterThan(0.08);
+      expect(y / n).toBeLessThan(0.45);
+    }
+    expect(PRESETS.morning.sunDir[0]).toBeGreaterThan(0);
+    expect(PRESETS.golden.sunDir[0]).toBeLessThan(0);
+  });
+
+  it("shows lightning most at night and least in the morning", () => {
+    expect(PRESETS.night.stormGlow).toBeGreaterThan(PRESETS.golden.stormGlow);
+    expect(PRESETS.golden.stormGlow).toBeGreaterThan(PRESETS.morning.stormGlow);
+  });
+
+  it("gives every preset a storm colour", () => {
+    for (const p of Object.values(PRESETS)) expect(p.storm).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+});
