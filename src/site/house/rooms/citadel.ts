@@ -137,7 +137,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   // --- "Up to you." under the windows that face the calm; "Not up to you." under those that face the war
   const power = byId("power");
   const under: [Room["id"], string, Face][] = [
-    ["living", "Not up to you.", { pos: [-8.1, 0.37, -4.93], ry: 0 }],
+    ["living", "Not up to you.", { pos: [-7.78, 0.37, -4.93], ry: 0 }], // beside the trailing plant
     ["living", "Not up to you.", { pos: [-3.4, 0.37, -4.93], ry: 0 }],
     ["work", "Not up to you.", { pos: [3.4, 0.37, -4.93], ry: 0 }],
     ["work", "Not up to you.", { pos: [8.1, 0.37, -4.93], ry: 0 }],

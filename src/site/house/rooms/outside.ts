@@ -134,7 +134,7 @@ export function buildOutside() {
 
   // trees beyond the north, east and west walls
   const treeAt: [number, number][] = [
-    [-11, -12], [-6, -13.5], [6, -13], [11, -11.5], [-12.5, -6], [-12, 0], [-12.5, 5], [12.5, -5], [12, 1], [12.5, 6], [-9, 9], [9, 9.5],
+    [-14, -9.5], [-6, -13.5], [6, -13], [11, -11.5], [-12.5, -6], [-12, 0], [-12.5, 5], [12.5, -5], [12, 1], [12.5, 6], [-9, 9], [9, 9.5],
   ];
   const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#2d5a32", roughness: 0.9, flatShading: true }), treeAt.length);
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 1, 6), new THREE.MeshStandardMaterial({ color: "#4a3626", roughness: 1 }), treeAt.length);
@@ -158,8 +158,9 @@ export function buildOutside() {
   for (let i = 0; i < count; i++) {
     const half = i < count / 2 ? 0 : 1;
     const u = (i % (count / 2)) / (count / 2 - 1);
-    // west arc from 100° to 155°, east arc from 205° to 260° (180° is straight north)
-    const a = THREE.MathUtils.degToRad(half ? 205 + u * 55 : 100 + u * 55) + r() * 0.04;
+    // arcs from 98° to 142° and from 218° to 262° (180° is straight north): a wide gap, so the war shows
+    // through the back windows
+    const a = THREE.MathUtils.degToRad(half ? 218 + u * 44 : 98 + u * 44) + r() * 0.04;
     const rad = 28 + r() * 6;
     const h = 4 + r() * 9;
     const w = 2.5 + r() * 3;
