@@ -4,7 +4,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRe
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import type { V3 } from "./kit";
-import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart } from "./plan";
+import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
 import { Sharpness, fovFor, phoneSpot } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
@@ -294,7 +294,7 @@ export class House {
     // tall phones: stand a step back so the room fits, if the floor behind allows it
     const feet = s.pos[1] - EYE > 1.6 ? UP : 0;
     const a = this.camera.aspect;
-    const pos = phoneSpot(s.pos, s.yaw, a, (x, z) => floorAt(x, z, feet) === feet);
+    const pos = phoneSpot(s.pos, s.yaw, a, standsIn(s.room, feet));
     this.routeTo(new THREE.Vector3(...pos), s.yaw, s.pitch);
     this.arriveSpot = s;
   }

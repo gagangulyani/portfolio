@@ -95,3 +95,17 @@ describe("walk map", () => {
     for (const w of [...GROUND, ...UPPER]) expect(inRect(w[0], w[2], [-9, 9, -9, 8.6]) && inRect(w[1], w[3], [-9, 9, -9, 8.6]), JSON.stringify(w)).toBe(true);
   });
 });
+
+describe("phone step-back", () => {
+  it("never steps a tour stop out of its own room", async () => {
+    const { phoneSpot } = await import("./view");
+    const { roomAt, standsIn } = await import("./plan");
+    for (const s of spots) {
+      const feet = s.pos[1] > UP ? UP : 0;
+      for (const aspect of [0.46, 0.75, 1.0]) {
+        const p = phoneSpot(s.pos, s.yaw, aspect, standsIn(s.room, feet));
+        expect(roomAt(p[0], p[1], p[2]), `${s.id} @${aspect}`).toBe(s.room);
+      }
+    }
+  });
+});

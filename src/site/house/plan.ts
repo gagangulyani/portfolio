@@ -160,3 +160,8 @@ export function safeStart(pos: V3, fallback: V3): V3 {
   const fl = floorAt(pos[0], pos[2], feet);
   return fl !== null && Math.abs(fl - feet) < 0.05 ? pos : fallback;
 }
+
+/** Where a tour stop's camera may step back to: same floor level, and still inside the stop's own room. */
+export function standsIn(room: RoomId, feet: number): (x: number, z: number) => boolean {
+  return (x, z) => floorAt(x, z, feet) === feet && roomAt(x, feet + EYE, z) === room;
+}
