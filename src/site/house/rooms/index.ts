@@ -13,11 +13,11 @@ export * from "./shared";
 
 /** Where you stand, in tour order. yaw 0 looks toward -z, positive turns left. */
 export const spots: Spot[] = [
-  { id: "hall", room: "hall", pos: [-0.3, EYE, 2.2], yaw: deg(4), pitch: deg(4), title: "Hallway", caption: "Come in. Rooms are behind the doors, and the stairs go up to the studio and the pit." },
+  { id: "hall", room: "hall", pos: [-0.3, EYE, 2.2], yaw: deg(4), pitch: deg(4), title: "Hallway", caption: "Come in. The living room and workroom open off the hall, and the stairs go up to the studio and the rooftop." },
   { id: "living", room: "living", pos: [-5.75, EYE, 1.7], yaw: 0, pitch: deg(2), title: "Living room", caption: "Where the community lives: Delhi Devs meetups and the book club.", page: "/community" },
   { id: "living-records", room: "living", pos: [-6.2, 1.55, -0.4], yaw: deg(90), pitch: deg(-9), title: "The record player", caption: "Every job so far, pressed on vinyl. Click the turntable for the full tracklist.", page: "/work" },
   { id: "living-wall", room: "living", pos: [-5.75, EYE, -1.6], yaw: deg(180), pitch: deg(3), title: "Meetup wall", caption: "Photos from meetups I’ve hosted across Delhi NCR.", page: "/community" },
-  { id: "work", room: "work", pos: [5.4, 1.5, -2.1], yaw: 0, pitch: deg(-4), title: "Workroom", caption: "Where I build. The screens show MoshGrid, Delhi Devs and my GitHub projects.", page: "/projects" },
+  { id: "work", room: "work", pos: [5.6, 1.5, -2.2], yaw: deg(-70), pitch: deg(-4), title: "Workroom", caption: "Where I build. The screens show MoshGrid, Delhi Devs and my GitHub projects.", page: "/projects" },
   { id: "work-photo", room: "work", pos: [3.4, EYE, -0.9], yaw: deg(-90), pitch: deg(2), title: "Photography corner", caption: "A wall of photos I’ve shot and put on Unsplash. Tap a print to open it there.", page: "/photos" },
   { id: "work-prints", room: "work", pos: [5.9, EYE, -1.0], yaw: deg(180), pitch: deg(1), title: "Big prints", caption: "My favourite shots, printed big: hibiscus from home and a village seen from the mountains. Tap one to open it on Unsplash.", page: "/photos" },
   { id: "landing", room: "landing", pos: [-0.85, UP + EYE, -2.0], yaw: deg(-6), pitch: deg(2), title: "Reading nook", caption: "Things I’ve written, pinned to the board. Click it to read them.", page: "/notes" },

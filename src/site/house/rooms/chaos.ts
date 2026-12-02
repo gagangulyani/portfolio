@@ -105,10 +105,11 @@ export function buildChaos(reduced: boolean): Side {
   ground.position.set(0, -0.03, -57.9);
   group.add(ground);
 
-  // --- mechs walking slowly on arcs at 55-75 m, north
+  // --- mechs walking slowly on arcs at 70-95 m, north: giant, but far enough to watch safely (Burke's sublime
+  // needs the distance; up close they would just be a threat)
   const mechs = [0, 1, 2, 3].map((i) => {
     const m = mech(silhouette, 0.9 + hash(i, 1) * 0.7);
-    const radius = 55 + hash(i, 2) * 20;
+    const radius = 70 + hash(i, 2) * 25;
     const a0 = Math.PI + (i - 1.5) * 0.42 + (hash(i, 3) - 0.5) * 0.2;
     const dir = hash(i, 4) < 0.5 ? -1 : 1;
     group.add(m.root);
@@ -123,13 +124,13 @@ export function buildChaos(reduced: boolean): Side {
   // --- the fallen mech: lying on its side, burning
   const fallen = mech(silhouette, 1.2);
   fallen.root.rotation.set(0, 0.6, Math.PI / 2 - 0.15);
-  fallen.root.position.set(-18, 1.5, -62);
+  fallen.root.position.set(-20, 1.5, -74);
   group.add(fallen.root);
 
   // --- fire: flickering columns, the horizon glow band, embers
   const flameTex = flameTexture();
   const fireSites: { pos: V3; size: number }[] = [
-    { pos: [-18, 3, -60], size: 9 }, { pos: [-14, 2, -64], size: 6 }, { pos: [-22, 2, -61], size: 5 },
+    { pos: [-20, 3, -72], size: 9 }, { pos: [-16, 2, -76], size: 6 }, { pos: [-24, 2, -73], size: 5 },
     { pos: [26, 2, -70], size: 7 }, { pos: [8, 2, -78], size: 5 }, { pos: [-40, 2, -66], size: 6 },
     // two city rooftops quietly burning
     { pos: [-22, 12, -24], size: 3 }, { pos: [24, 10, -22], size: 2.6 },
@@ -214,7 +215,7 @@ export function buildChaos(reduced: boolean): Side {
   const beams = [[-20, -40], [18, -44]].map(([x, z]) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0, z);
-    const cone = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 0.3, 60, 16, 1, true), beamMat);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(6, 0.3, 60, 24, 1, true), beamMat);
     cone.position.y = 30;
     // the texture is bright at the bottom (the lamp) and fades upward
     pivot.add(cone);
@@ -339,7 +340,7 @@ export function buildChaos(reduced: boolean): Side {
       emberMat.opacity = 0.4 + 0.6 * level.glow;
       smokeMat.opacity = 0.6 * level.smoke + 0.15;
       smokeMat.color.set(pr.stars > 0.5 ? "#2a2024" : "#4a4448");
-      beamMat.opacity = 0.18 * level.search;
+      beamMat.opacity = 0.1 * level.search;
       beams.forEach((bm) => (bm.visible = level.search > 0.01));
       // cloud undersides: grey by day, lit orange by the fires at night
       cloudMat.color.set(pr.skyHorizon).lerp(new THREE.Color("#ff7a2a"), 0.15 + 0.35 * level.glow * ev).multiplyScalar(0.55 + 0.45 * pr.hemi);
