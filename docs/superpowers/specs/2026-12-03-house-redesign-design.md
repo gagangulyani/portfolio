@@ -31,6 +31,13 @@ Room identities, as a starting point for the builder:
    - Presets: Morning (cool, bright, sun from the east), Golden hour (warm, low sun from the west), Night (dark blue sky, city lights, lamps up, windows glow from outside).
    - The sky and skyline seen through every window match the preset.
    - Each window throws a soft light patch on the floor and walls, in the window's shape and coloured by the preset.
+2b. **Life outside: calm and chaotic at once.** Beyond the garden and the skyline, the world goes on, always far away and slow:
+   - **Drones:** a few dozen small drones drift in loose flocks across the sky. Some hover, some circle the skyline, a few pass near the house now and then. Each has a blinking light.
+   - **A distant robot war on the horizon:** giant walking mechs as dark silhouettes, moving very slowly, past the city. Now and then, soundless tracer arcs, slow light flashes, and drifting smoke columns.
+   - **Mood:** like watching a storm far away from inside a warm room. Nothing comes near, nothing is loud, nothing is graphic: no blood, no wreckage close by, no sound.
+   - **With the time of day:** in daylight, drones are dark specks and the war is haze and smoke. At golden hour, silhouettes against the orange sky. At night, the blinking drone lights, tracers and flashes carry it.
+   - **Reduced motion:** drones and mechs hold still, and there are no flashes.
+
 3. **Light button.**
    - A sun/moon button in the bottom bar, next to the speaker.
    - Tapping cycles Auto → Morning → Golden hour → Night.
@@ -72,6 +79,7 @@ Room identities, as a starting point for the builder:
 ## Non-goals
 
 - No real-time shadows.
+- No sound from the outside world, and no fighting that comes near the house.
 - No new content, pages or routes.
 - No change to the page cards or to what any hotspot links to.
 

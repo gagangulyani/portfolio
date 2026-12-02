@@ -221,6 +221,41 @@
 - [ ] **Step 4:** `npx vitest run` passes. In the browser, from the porch, all three presets (set from the console through the House instance, or temporarily from the URL `?light=`) show a different sky and skyline.
 - [ ] **Step 5:** Commit: `feat: outside light that follows the time of day`.
 
+### Task 4b: Life outside: drones and a distant robot war
+
+**Files:**
+- Create: `src/site/house/rooms/life.ts`, `src/site/house/life.test.ts`
+- Modify: `rooms/outside.ts` (add the life group), `House.ts` (call its `update(t, dt)` every frame; skip it when the tab is hidden)
+
+**Interfaces:**
+- Consumes: `Preset` and `PresetName` (Task 4).
+- Produces:
+  - `buildLife(reduced: boolean): { group: THREE.Group; update(t: number, dt: number): void; onPreset(p: Preset, name: PresetName): void }`
+  - pure helpers in `life.ts`:
+    - `droneAt(seed: number, t: number): V3`: position on a smooth looping path
+    - `flashAt(seed: number, t: number): number`: flash strength 0..1
+
+- [ ] **Step 1: Failing tests** (`life.test.ts`):
+  - `drones stay away from the house`: for 40 seeds × 200 times over 0–600 s, `droneAt` keeps `hypot(x, z) ≥ 14` and `12 ≤ y ≤ 45`.
+  - `drone paths loop smoothly`: `droneAt(seed, t)` and `droneAt(seed, t + 0.016)` are within 0.2 m.
+  - `flashes are rare and soft`: `flashAt` is above 0.5 less than 3% of the time over 0–600 s at 0.05 s steps, and is never above 1.
+- [ ] **Step 2:** Run the tests. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+  - **Drones:** one `InstancedMesh` of 36 low-poly drones (a body box and 4 rotor discs, merged geometry, dark material). Paths are 3 loose flocks: each drone follows a sum of 2 sine loops around a flock centre that circles the house at radius 18–35 m, 0.02–0.05 rad/s. One blinking light per drone is a second `InstancedMesh` of tiny emissive spheres, blinking about once every 1.2 s with an offset per drone.
+  - **Mechs:** 4 silhouette mechs (boxes and cylinders, a `MeshBasicMaterial` close to the horizon colour), at radius 55–70 m, 18–30 m tall, beyond the skyline gaps. A walk cycle sways the body ±0.4 m, and they walk at 0.15 m/s along an arc.
+  - **Tracers:** 6 pooled thin additive line segments that arc between mechs over 2–3 s.
+  - **Flashes:** 4 pooled additive sprites at mech positions, with strength from `flashAt`.
+  - **Smoke:** 5 tall soft sprite columns, drifting and slowly fading.
+  - **Lights:** no lights; emissive and additive only.
+  - **`onPreset`:**
+    - morning: drone lights at 0.3, tracers at 0.2, flashes at 0.2, smoke at 0.6;
+    - golden: 0.7, 0.6, 0.6, 0.5;
+    - night: 1, 1, 1, 0.3.
+    - Mech colour follows `skyHorizon`, darkened 60%.
+  - **Reduced motion:** a static arrangement, no flashes or tracers.
+- [ ] **Step 4:** Tests pass. Screenshots from the porch and a north window in all presets: calm, far away, readable as drones and mechs. Frame time on the 390×844 emulation is no worse than +1 ms against Task 4.
+- [ ] **Step 5:** Commit: `feat: drones and a distant robot war outside`.
+
 ### Task 5: Light button
 
 **Files:**
