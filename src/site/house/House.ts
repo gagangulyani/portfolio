@@ -5,6 +5,7 @@ import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot } from "./rooms";
 import type { V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt } from "./plan";
+import { Sharpness, fovFor, phoneSpot } from "./view";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -32,7 +33,8 @@ export class House {
   private cssScene = new THREE.Scene();
   private live: (LiveScreen & { frame: HTMLIFrameElement; loaded: boolean }) | null = null;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(60, 1, 0.05, 60);
+  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 60);
+  private sharp = new Sharpness(window.devicePixelRatio || 1);
   private rooms: Room[];
   private hots: Hot[] = [];
   private hitTargets: THREE.Object3D[] = [];
@@ -70,7 +72,7 @@ export class House {
 
   constructor(private host: HTMLElement, private cb: Callbacks, start?: View) {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    r.setPixelRatio(this.sharp.ratio);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
@@ -244,7 +246,11 @@ export class House {
   goSpot(id: string) {
     const s = spots.find((x) => x.id === id);
     if (!s) return;
-    this.routeTo(new THREE.Vector3(...s.pos), s.yaw, s.pitch);
+    // tall phones: stand a step back so the room fits, if the floor behind allows it
+    const feet = s.pos[1] - EYE > 1.6 ? UP : 0;
+    const a = this.camera.aspect;
+    const pos = phoneSpot(s.pos, s.yaw, a, (x, z) => floorAt(x, z, feet) === feet);
+    this.routeTo(new THREE.Vector3(...pos), s.yaw, s.pitch);
     this.arriveSpot = s;
   }
 
@@ -562,9 +568,7 @@ export class House {
     this.css.setSize(w, h);
     const a = w / h;
     this.camera.aspect = a;
-    // tall phone screens: widen the view so at least ~50° shows side to side (walls, not just a slice)
-    const tallFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(25)) / a)), 78, 92);
-    this.camera.fov = a < 0.8 ? tallFov : a < 1.2 ? 68 : 58;
+    this.camera.fov = fovFor(a);
     this.camera.updateProjectionMatrix();
     this.render(0);
   }
@@ -576,7 +580,13 @@ export class House {
     if (on) {
       this.clock.getDelta();
       const loop = () => {
-        this.render(Math.min(this.clock.getDelta(), 0.05));
+        const raw = this.clock.getDelta();
+        const ratio = this.sharp.sample(raw * 1000, performance.now());
+        if (ratio !== null) {
+          this.renderer.setPixelRatio(ratio);
+          this.resize();
+        }
+        this.render(Math.min(raw, 0.05));
         this.raf = requestAnimationFrame(loop);
       };
       this.raf = requestAnimationFrame(loop);

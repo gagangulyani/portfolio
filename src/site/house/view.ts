@@ -1,0 +1,60 @@
+import type { V3 } from "./kit";
+
+// Camera rules: field of view per screen shape, stepping back on tall phones, and adaptive sharpness.
+
+const deg = (r: number) => (r * 180) / Math.PI;
+const rad = (d: number) => (d * Math.PI) / 180;
+
+/**
+ * Vertical field of view in degrees. Landscape is Hor+ (fixed vertical, wider screens see more across).
+ * Tall screens keep about 50° across, so the vertical grows, up to 85°.
+ */
+export function fovFor(aspect: number): number {
+  if (aspect >= 1.2) return 58;
+  if (aspect >= 0.8) return 68;
+  const v = deg(2 * Math.atan(Math.tan(rad(25)) / aspect));
+  return Math.min(85, Math.max(68, v));
+}
+
+/** On tall screens, step back from a tour stop (opposite the look direction) as far as the floor allows. */
+export function phoneSpot(pos: V3, yaw: number, aspect: number, walk: (x: number, z: number, feetY: number) => boolean): V3 {
+  if (aspect >= 0.8) return pos;
+  // yaw 0 looks toward -z; backwards is +z
+  const bx = Math.sin(yaw), bz = Math.cos(yaw);
+  for (const d of [1.0, 0.75, 0.5, 0.25]) {
+    const x = pos[0] + bx * d, z = pos[2] + bz * d;
+    if (walk(x, z, pos[1])) return [x, pos[1], z];
+  }
+  return pos;
+}
+
+/** Pixel ratio that follows frame time: up when frames are fast, down when slow. */
+export class Sharpness {
+  ratio: number;
+  private max: number;
+  private samples: number[] = [];
+  private last = -Infinity;
+
+  constructor(dpr: number) {
+    this.max = Math.max(1, Math.min(dpr, 2));
+    this.ratio = Math.min(dpr, 1.5);
+  }
+
+  /** Feed one frame; returns the new ratio when it changes, else null. */
+  sample(frameMs: number, nowMs: number): number | null {
+    this.samples.push(frameMs);
+    if (this.samples.length > 60) this.samples.shift();
+    if (this.samples.length < 60) return null;
+    if (this.last === -Infinity) this.last = nowMs;
+    if (nowMs - this.last < 2000) return null;
+    const avg = this.samples.reduce((a, b) => a + b, 0) / 60;
+    let next = this.ratio;
+    if (avg < 12) next = Math.min(this.max, this.ratio + 0.25);
+    else if (avg > 20) next = Math.max(1, this.ratio - 0.25);
+    if (next === this.ratio) return null;
+    this.ratio = next;
+    this.last = nowMs;
+    this.samples = [];
+    return next;
+  }
+}

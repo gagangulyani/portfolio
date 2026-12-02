@@ -36,11 +36,11 @@ html, body { background: var(--ink); color-scheme: dark; }
 .masthead {
   position: sticky; top: 0; z-index: 50;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  padding: .85rem 1.25rem;
+  padding: calc(.85rem + env(safe-area-inset-top)) calc(1.25rem + env(safe-area-inset-right)) .85rem calc(1.25rem + env(safe-area-inset-left));
   background: rgba(20, 18, 16, .88); backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
-@media (min-width: 760px) { .masthead { padding: 1rem 2.5rem; } }
+@media (min-width: 760px) { .masthead { padding: calc(1rem + env(safe-area-inset-top)) calc(2.5rem + env(safe-area-inset-right)) 1rem calc(2.5rem + env(safe-area-inset-left)); } }
 .masthead-over { position: fixed; inset: 0 0 auto 0; background: linear-gradient(rgba(20,18,16,.85), rgba(20,18,16,0)); border-bottom: 0; backdrop-filter: none; }
 .mark { display: inline-flex; align-items: center; gap: .55rem; font-family: var(--display); font-size: 1.5rem; text-decoration: none; }
 .mark-disc {
@@ -104,11 +104,11 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 /* solid card, so the name reads over any lamp or window behind it */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .house-hint {
-  position: absolute; z-index: 2; left: 50%; top: 4.6rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem);
+  position: absolute; z-index: 2; left: 50%; top: calc(4.6rem + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem);
   margin: 0; padding: .5rem .9rem; border-radius: 999px; font-size: .85rem; line-height: 1.35; text-align: center;
   background: rgba(20,18,16,.78); color: var(--paper-dim); border: 1px solid var(--line); pointer-events: none;
 }
-@media (min-width: 760px) { .house-hint { top: 5.25rem; } }
+@media (min-width: 760px) { .house-hint { top: calc(5.25rem + env(safe-area-inset-top)); } }
 
 .house-card {
   position: absolute; z-index: 2; left: 1rem; right: 1rem; bottom: 5.5rem;
@@ -150,17 +150,17 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 
 .house-bar {
   position: absolute; z-index: 3; left: 0; right: 0; bottom: 0;
-  display: flex; gap: .5rem; padding: .85rem 1rem calc(.85rem + env(safe-area-inset-bottom));
+  display: flex; gap: .5rem; padding: .85rem calc(1rem + env(safe-area-inset-right)) calc(.85rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
   overflow-x: auto; scrollbar-width: none;
   background: linear-gradient(rgba(12,10,9,0), rgba(12,10,9,.9) 45%);
 }
 .house-bar .btn { flex: none; min-height: 2.6rem; padding: 0 1rem; }
 .btn-icon { width: 2.6rem; padding: 0 !important; justify-content: center; font-size: 1.4rem; }
-@media (min-width: 760px) { .house-bar { left: 2rem; right: auto; bottom: 1.5rem; padding: 0; background: none; } }
+@media (min-width: 760px) { .house-bar { left: calc(2rem + env(safe-area-inset-left)); right: auto; bottom: calc(1.5rem + env(safe-area-inset-bottom)); padding: 0; background: none; } }
 .house-bar .narrow { display: none; }
 /* phones: short labels so the whole bar fits */
 @media (max-width: 759px) {
-  .house-bar { gap: .4rem; padding-left: .75rem; padding-right: .75rem; }
+  .house-bar { gap: .4rem; padding-left: calc(.75rem + env(safe-area-inset-left)); padding-right: calc(.75rem + env(safe-area-inset-right)); }
   .house-bar .btn { padding: 0 .85rem; }
   .house-bar .wide { display: none; }
   .house-bar .narrow { display: inline; }
@@ -172,7 +172,7 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   .house-hint-keys { display: none; }
   .house-hint-touch { display: inline; }
   .house-stick {
-    display: block; position: absolute; z-index: 3; left: 1.25rem; bottom: 5.25rem;
+    display: block; position: absolute; z-index: 3; left: calc(1.25rem + env(safe-area-inset-left)); bottom: calc(5.25rem + env(safe-area-inset-bottom));
     width: 6.5rem; height: 6.5rem; border-radius: 50%; touch-action: none;
     background: rgba(20,18,16,.55); border: 1px solid rgba(239,232,218,.3);
     backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);

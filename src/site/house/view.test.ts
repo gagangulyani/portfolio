@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { Sharpness, fovFor, phoneSpot } from "./view";
+
+const hFov = (v: number, aspect: number) => (2 * Math.atan(Math.tan((v * Math.PI) / 360) * aspect) * 180) / Math.PI;
+
+describe("fovFor", () => {
+  it("landscape and square", () => {
+    expect(fovFor(1.6)).toBe(58);
+    expect(fovFor(1.0)).toBe(68);
+  });
+  it("tall phone keeps about 45-50 degrees across", () => {
+    expect(fovFor(0.46)).toBe(85);
+    const h = hFov(fovFor(0.46), 0.46);
+    expect(h).toBeGreaterThan(44);
+    expect(h).toBeLessThan(47);
+    expect(Math.abs(hFov(fovFor(0.6), 0.6) - 50)).toBeLessThan(0.5);
+  });
+  it("stays in range", () => {
+    for (let a = 0.3; a <= 3; a += 0.01) {
+      expect(fovFor(a)).toBeLessThanOrEqual(85);
+      expect(fovFor(a)).toBeGreaterThanOrEqual(58);
+    }
+  });
+});
+
+describe("phoneSpot", () => {
+  const all = () => true;
+  it("wide screens stay put", () => expect(phoneSpot([1, 1.62, 2], 0, 0.8, all)).toEqual([1, 1.62, 2]));
+  it("tall screens step back 1 m", () => {
+    const p = phoneSpot([1, 1.62, 2], 0, 0.46, all);
+    expect(p[0]).toBeCloseTo(1);
+    expect(p[2]).toBeCloseTo(3);
+  });
+  it("steps back only as far as walkable", () => {
+    const p = phoneSpot([0, 1.62, 0], 0, 0.46, (_x, z) => z <= 0.5);
+    expect(p[2]).toBeCloseTo(0.5);
+  });
+  it("stays when nothing behind is walkable", () => {
+    expect(phoneSpot([0, 1.62, 0], 0, 0.46, (_x, z) => z <= 0)).toEqual([0, 1.62, 0]);
+  });
+});
+
+describe("Sharpness", () => {
+  const feed = (s: Sharpness, ms: number, t0: number, n = 60, span = 2100) => {
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const r = s.sample(ms, t0 + (i * span) / n);
+      if (r !== null) out.push(r);
+    }
+    return out;
+  };
+  it("starts at 1.5 and climbs on fast frames", () => {
+    const s = new Sharpness(3);
+    expect(s.ratio).toBe(1.5);
+    let t = 0;
+    const seen: number[] = [];
+    for (let k = 0; k < 6; k++, t += 2100) seen.push(...feed(s, 8, t));
+    expect(seen[0]).toBe(1.75);
+    expect(seen).toContain(2);
+    expect(Math.max(...seen)).toBeLessThanOrEqual(2);
+  });
+  it("drops on slow frames, not below 1", () => {
+    const s = new Sharpness(3);
+    let t = 0;
+    const seen: number[] = [];
+    for (let k = 0; k < 6; k++, t += 2100) seen.push(...feed(s, 25, t));
+    expect(seen[0]).toBe(1.25);
+    expect(seen).toContain(1);
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(1);
+  });
+  it("dpr 1 stays at 1", () => {
+    const s = new Sharpness(1);
+    expect(s.ratio).toBe(1);
+    let t = 0;
+    for (let k = 0; k < 4; k++, t += 2100) expect(feed(s, 8, t)).toEqual([]);
+  });
+});
