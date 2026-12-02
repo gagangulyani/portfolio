@@ -151,6 +151,7 @@ export function Home() {
     onAction: (a: Action, label: string, blurb: string) => {
       if ("beat" in a) return toggleBeat();
       if ("href" in a) return setCard({ title: label, text: blurb, href: a.href, cta: a.cta });
+      if ("note" in a) return setCard({ title: label, text: blurb });
       if ("page" in a) {
         const page = pages.find((p) => p.path === a.page);
         setCard({ title: label, text: blurb || page?.blurb || "", page: a.page });

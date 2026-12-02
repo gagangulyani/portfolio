@@ -8,6 +8,7 @@ import { buildLanding } from "./landing";
 import { buildStudio } from "./studio";
 import { buildRooftop } from "./rooftop";
 import { buildGarden } from "./garden";
+import { placeReminders } from "./citadel";
 
 export * from "./shared";
 
@@ -35,5 +36,6 @@ export const spots: Spot[] = [
 
 export function buildHouse(ctx: Ctx) {
   const rooms: Room[] = [buildHall(ctx), buildLiving(ctx), buildWork(ctx), buildLanding(ctx), buildStudio(ctx), buildRooftop(ctx), buildGarden(ctx)];
+  placeReminders(ctx, rooms);
   return rooms;
 }

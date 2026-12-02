@@ -16,7 +16,7 @@ export const stairs: { bottom: V3; top: V3; landing: V3 } = {
 };
 
 export type RoomId = "hall" | "living" | "work" | "landing" | "studio" | "mosh" | "contact";
-export type Action = { page: string } | { spot: string } | { beat: true } | { href: string; cta: string };
+export type Action = { page: string } | { spot: string } | { beat: true } | { href: string; cta: string } | { note: true; tap?: () => void };
 export type Hot = { obj: THREE.Object3D; label: string; blurb: string; action: Action };
 export type LightDef = { pos: V3; color: string; intensity: number; distance: number };
 export type Room = {

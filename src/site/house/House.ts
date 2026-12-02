@@ -588,7 +588,10 @@ export class House {
       if ("spot" in h.action) {
         this.stopTour();
         this.goSpot(h.action.spot);
-      } else this.cb.onAction(h.action, h.label, h.blurb);
+      } else {
+        if ("note" in h.action) h.action.tap?.();
+        this.cb.onAction(h.action, h.label, h.blurb);
+      }
       return;
     }
     // walk to a spot on the floor
