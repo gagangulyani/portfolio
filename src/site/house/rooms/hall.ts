@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { gigs, photos } from "../../content";
 import { palette } from "../../three/textures";
-import { M, box, contactShadow, cyl, doorLeaf, framed, plant, plaque, shell, sign, table, windowUnit, type Lazy, type V3 } from "../kit";
+import { M, box, canvasTex, contactShadow, cyl, doorLeaf, framed, plant, plaque, rbox, shell, sign, table, windowUnit, type Lazy, type V3 } from "../kit";
 import { EYE, ROOMS, UP } from "../plan";
 import { dressOpenings, entry, hot, onWall, type Ctx, type Room } from "./shared";
 
@@ -156,11 +156,137 @@ export function buildHall(ctx: Ctx): Room {
   cyl(0.006, 0.006, 1.2, M.brass(), [0, 0.6, 0], chand, 6);
   chand.position.set(0, 5.0, 0.6);
   g.add(chand);
-  const console_ = table(1.0, 0.38, 0.82, M.walnut());
-  console_.position.set(-1.9, 0, 2.35);
+  // console on the west wall, between the living-room arch (casing ends z 1.79) and the front wall (z 3).
+  // Built along local x, turned so local +x runs north along the wall and local +z faces into the hall.
+  const console_ = new THREE.Group();
+  console_.add(table(1.1, 0.35, 0.8, M.walnut()));
+  console_.position.set(-2.42 + 0.175, 0, 2.37); // back against the skirting (wall face x -2.44)
   console_.rotation.y = Math.PI / 2;
   g.add(console_);
-  contactShadow(0.6, 1.2, [-1.9, 0, 2.35], g);
+  contactShadow(0.5, 1.25, [-2.245, 0, 2.37], g);
+  const top = 0.8;
+  // a small plant at the north end
+  const cp = plant(0.42);
+  cp.position.set(0.44, top, -0.02);
+  console_.add(cp);
+  // a ceramic bowl, and the keys dropped beside it instead of in it
+  const bowl = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: "#c9b79a", roughness: 0.5, side: THREE.DoubleSide }),
+  );
+  bowl.scale.set(1, 0.6, 1);
+  bowl.position.set(0.14, top + 0.066, 0.02);
+  console_.add(bowl);
+  const keys = new THREE.Group();
+  const kring = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.003, 6, 16), M.brass());
+  kring.rotation.x = Math.PI / 2;
+  keys.add(kring);
+  box(0.06, 0.004, 0.018, M.std("#b8bcc0", 0.3, 0.9), [0.045, 0, 0.006], keys).rotation.y = -0.3;
+  box(0.05, 0.004, 0.016, M.brass(), [0.03, 0, -0.03], keys).rotation.y = 0.7;
+  rbox(0.035, 0.01, 0.022, 0.004, M.std("#2a2a2a", 0.6), [-0.035, 0.002, 0.012], keys);
+  keys.position.set(-0.02, top + 0.004, 0.09);
+  keys.rotation.y = 0.5;
+  keys.scale.setScalar(1.4);
+  console_.add(keys);
+  // (free spot at local x -0.16, world z ~2.53, for the hourglass: Task 12b)
+  // table lamp at the south end: emissive shade, no light of its own
+  const lampMat = new THREE.MeshStandardMaterial({ color: "#efe2c6", roughness: 0.9, side: THREE.DoubleSide, emissive: "#ffb35c", emissiveIntensity: 0.7 });
+  cyl(0.065, 0.075, 0.025, M.brass(), [-0.4, top + 0.0125, 0], console_);
+  cyl(0.01, 0.01, 0.3, M.brass(), [-0.4, top + 0.175, 0], console_, 8);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.13, 0.17, 32, 1, true), lampMat);
+  shade.position.set(-0.4, top + 0.38, 0);
+  console_.add(shade);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), M.glow("#ffe2b0"));
+  bulb.position.set(-0.4, top + 0.33, 0);
+  console_.add(bulb);
+  // round brass-framed mirror above, at eye height (its etched line goes on in Task 12b)
+  const mirror = new THREE.Group();
+  const glassTex = canvasTex(256, 256, (c) => {
+    // painted reflection (bare metal with nothing to reflect renders nearly black): wall-warm top, darker lower down
+    const gr = c.createLinearGradient(0, 0, 256, 256);
+    gr.addColorStop(0, "#d9d3c6");
+    gr.addColorStop(0.55, "#9c958a");
+    gr.addColorStop(1, "#5d544b");
+    c.fillStyle = gr;
+    c.fillRect(0, 0, 256, 256);
+    const hl = c.createLinearGradient(40, 0, 140, 256);
+    hl.addColorStop(0, "rgba(255,255,255,0)");
+    hl.addColorStop(0.45, "rgba(255,255,255,0.28)");
+    hl.addColorStop(0.6, "rgba(255,255,255,0)");
+    c.fillStyle = hl;
+    c.fillRect(0, 0, 256, 256);
+  });
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.38, 48), new THREE.MeshStandardMaterial({ map: glassTex, roughness: 0.12, metalness: 0.35 }));
+  glass.position.z = 0.012;
+  mirror.add(glass);
+  mirror.add(new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.022, 10, 64), M.brass()));
+  onWall(mirror, "w", 2.37, 1.6, -2.43);
+  g.add(mirror);
+
+  // bench inside the front wall, east of the door, under the east front window. (The east wall has no room for
+  // it: the workroom arch casing runs to z 2.89, 0.11 m from the corner.) Clear of the arch's walk strip (z <= 2.45).
+  // Local -z is the front of the seat, facing north into the hall.
+  const bench = new THREE.Group();
+  const bw = M.walnut();
+  rbox(1.0, 0.05, 0.4, 0.01, bw, [0, 0.425, 0], bench);
+  box(0.04, 0.4, 0.36, bw, [-0.44, 0.2, 0], bench);
+  box(0.04, 0.4, 0.36, bw, [0.44, 0.2, 0], bench);
+  box(0.84, 0.03, 0.3, bw, [0, 0.12, 0], bench); // low shelf
+  // tote bag slumped on the seat
+  const tote = new THREE.Group();
+  rbox(0.34, 0.3, 0.1, 0.03, M.std("#d8c9a8", 1), [0, 0.15, 0], tote);
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 6, 20, Math.PI), M.std("#b9a682", 1));
+  strap.position.set(0, 0.3, 0);
+  tote.add(strap);
+  tote.position.set(-0.18, 0.44, 0.08);
+  tote.rotation.set(0.16, 0.25, 0);
+  bench.add(tote);
+  // shoes: one pair, one kicked askew
+  const shoe = (x: number, z: number, ry: number) => {
+    const s = new THREE.Group();
+    rbox(0.1, 0.07, 0.26, 0.03, M.std("#3a4a5c", 0.9), [0, 0.05, 0], s);
+    box(0.105, 0.018, 0.265, M.std("#efe9de", 0.8), [0, 0.009, 0], s);
+    s.position.set(x, 0, z);
+    s.rotation.y = ry;
+    bench.add(s);
+  };
+  shoe(0.06, -0.24, 0.12);
+  shoe(0.24, -0.3, -0.6);
+  // closed umbrella leaning in the corner by the bench
+  const umb = new THREE.Group();
+  cyl(0.04, 0.008, 0.62, M.std("#20363a", 0.7), [0, 0.38, 0], umb, 12);
+  cyl(0.006, 0.006, 0.12, M.std("#888888", 0.4, 0.8), [0, 0.03, 0], umb, 6);
+  cyl(0.006, 0.006, 0.14, M.walnut(), [0, 0.75, 0], umb, 6);
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 6, 16, Math.PI), M.walnut());
+  hook.position.set(0.035, 0.82, 0);
+  hook.rotation.z = Math.PI;
+  umb.add(hook);
+  umb.position.set(0.66, 0, 0.08);
+  umb.rotation.z = -0.12;
+  bench.add(umb);
+  bench.position.set(1.6, 0, 2.72); // back against the front wall (inner face z 2.94)
+  g.add(bench);
+  contactShadow(1.2, 0.55, [1.6, 0, 2.72], g);
+
+  // porch: a stone path to the hedge gap, low path lights in a rhythm toward the door, planters and a doormat
+  box(1.1, 0.01, 8.2, M.std("#6f675c", 1), [0, 0, 7.15], g);
+  const postMat = M.std("#2b2724", 0.6, 0.4);
+  const postGlow = M.glow("#ffd9a0");
+  for (const [x, z] of [[-0.85, 4.3], [0.85, 5.5], [-0.85, 6.7], [0.85, 7.9]]) {
+    cyl(0.03, 0.035, 0.34, postMat, [x, 0.17, z], g, 10);
+    cyl(0.045, 0.045, 0.06, postGlow, [x, 0.37, z], g, 14);
+    cyl(0.07, 0.07, 0.015, postMat, [x, 0.405, z], g, 14);
+  }
+  // two different planters either side of the door: a round pot with a leafy plant, a square box with a clipped ball
+  const pl1 = plant(0.95);
+  pl1.position.set(-1.05, 0, 3.35);
+  g.add(pl1);
+  box(0.42, 0.42, 0.42, M.std("#4a4038", 0.9), [1.05, 0.21, 3.35], g);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), M.std("#2f5a3a", 0.9));
+  ball.position.set(1.05, 0.62, 3.35);
+  g.add(ball);
+  box(0.95, 0.016, 0.55, M.std("#7a5a3a", 1), [0, 0.012, 3.38], g);
+
   const p = plant(1.1);
   p.position.set(-1.9, 0, -1.3);
   g.add(p);
@@ -170,12 +296,15 @@ export function buildHall(ctx: Ctx): Room {
   rug.position.set(-0.6, 0.006, 0.8);
   g.add(rug);
 
+  // daylight patches: the two front windows (facing the calm side) and the skylight over the stairs
+  for (const x of [-1.75, 1.75]) ctx.windows.push({ center: [x, 1.7, 3], width: 0.7, height: 1.6, normal: [0, 0, -1], floorY: 0 });
+  ctx.windows.push({ center: [(sky.x0 + sky.x1) / 2, cy, (sky.z0 + sky.z1) / 2], width: sky.x1 - sky.x0, height: sky.z1 - sky.z0, normal: [0, -1, 0], floorY: 0 });
+
   return {
     id: "hall", name: "Hallway", floor: 0, group: g, lazy,
     lights: [
       { pos: [0, 4.8, 0.6], color: "#ffd2a0", intensity: 9, distance: 14 },
       { pos: [-0.9, 2.6, -3.6], color: "#ffe2b8", intensity: 3, distance: 5 },
-      { pos: [1.8, 3.0, -1.0], color: "#ffd9a8", intensity: 3, distance: 6 },
     ],
     door: { inside: [0, EYE, 2.1], outside: entry, pivot: front, open: 1.6 },
   };

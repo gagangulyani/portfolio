@@ -38,14 +38,15 @@ export function buildLanding(ctx: Ctx): Room {
   g.add(arm);
   const lamp = makeLamp();
   lamp.group.position.set(0.55, UP, -2.0);
-  lamp.light.visible = false;
+  lamp.group.remove(lamp.light); // the room's lights list lights it; this one would cast shadows
   g.add(lamp.group);
+  // the high window over the top of the stairs (dressed with the hall's openings)
+  ctx.windows.push({ center: [1.65, UP + 0.9 + 0.7, -5], width: 1.2, height: 1.4, normal: [0, 0, 1], floorY: UP });
   return {
     id: "landing", name: "Reading nook", floor: 1, group: g, lazy,
     lights: [
       { pos: [-0.9, UP + 2.6, -3.2], color: "#ffd9a8", intensity: 6, distance: 7 },
       { pos: [0.55, UP + 1.5, -2.0], color: "#ffb866", intensity: 3, distance: 4 },
-      { pos: [0, 4.8, 0.6], color: "#ffd2a0", intensity: 5, distance: 10 },
     ],
   };
 }
