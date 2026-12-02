@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { gigs, links } from "../../content";
 import { M, box, canvasTex, contactShadow, cyl, neon, photoPlane, rbox, shell, type Lazy, type V3 } from "../kit";
 import { EYE, ROOMS, UP } from "../plan";
@@ -23,6 +24,33 @@ function boardsMat(w: number, d: number) {
   tex.repeat.set(w / 1.28, d / 1.28);
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 });
 }
+
+/** Friends who came early: where each stands (or sits), which way they face, how tall, how far they lean. */
+const FRIENDS = [
+  { x: 5.0, z: 2.62, y: UP, face: Math.PI, h: 1.0, lean: 0.08 }, // leaning on the south rail, looking out
+  { x: 5.45, z: 2.6, y: UP, face: Math.PI + 0.3, h: 0.94, lean: 0.06 },
+  { x: 8.55, z: -0.3, y: UP, face: -Math.PI / 2, h: 1.02, lean: 0.05 }, // by the east parapet
+  { x: 7.4, z: 2.0, y: UP, face: Math.PI * 0.8, h: 0.96, lean: 0 },
+];
+
+/** Floor footprints (centre and radius, m) of everything standing on the roof, kept clear of the tour stops. */
+export const PROPS: { x: number; z: number; r: number }[] = [
+  { x: 4.4, z: -4.25, r: 0.42 }, // speaker stacks
+  { x: 8.35, z: -4.35, r: 0.42 },
+  { x: 5.75, z: -3.98, r: 0.7 }, // DJ table
+  { x: 4.85, z: -3.86, r: 0.3 }, // wedges
+  { x: 6.65, z: -3.86, r: 0.3 },
+  { x: 5.05, z: -3.82, r: 0.13 }, // mic stand
+  { x: 7.05, z: -4.3, r: 0.25 }, // guitar
+  { x: 8.25, z: 2.4, r: 0.55 }, // flight cases
+  { x: 8.4, z: 1.55, r: 0.42 },
+  { x: 6.05, z: 2.6, r: 0.36 }, // cooler
+  { x: 4.9, z: 2.6, r: 0.3 }, // plants
+  { x: 7.3, z: 2.6, r: 0.3 },
+  { x: 8.6, z: 0.55, r: 0.3 },
+  { x: 8.6, z: -3.45, r: 0.3 },
+  ...FRIENDS.map((f) => ({ x: f.x, z: f.z, r: 0.25 })),
+];
 
 // ---------------- the pit: MoshGrid, on the roof ----------------
 export function buildRooftop(ctx: Ctx): Room {
@@ -232,40 +260,127 @@ export function buildRooftop(ctx: Ctx): Room {
   jacket.position.x = 6.9;
   g.add(jacket);
 
-  // ---- crowd of phone lights, held up across the floor (clear of the tour stops so none blooms at the lens)
-  const keepClear: [number, number][] = [[3.5, 2.0], [3.19, 2.39], [5.75, -0.6], [5.75, 0.4]];
-  const count = 600;
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < count; i++) {
-    let x = 0, z = 0;
-    do {
-      x = 3.1 + Math.random() * 5.2;
-      z = -2.8 + Math.random() * 5.2;
-    } while (keepClear.some(([kx, kz]) => Math.hypot(x - kx, z - kz) < 1.1));
-    pos.set([x, UP + 0.9 + Math.random() * 0.9, z], i * 3);
-    c.set(["#ffffff", "#C6FF3D", "#3DF2FF", "#FF5CDB"][i % 4]);
-    col.set([c.r, c.g, c.b], i * 3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const ptsMat = new THREE.PointsMaterial({ size: 0.06, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const pts = new THREE.Points(geo, ptsMat);
-  g.add(pts);
-  // mesh lines between a few "friends"
-  const friends: V3[] = [[3.8, UP + 1.6, -1.4], [4.6, UP + 1.5, 0.6], [6.9, UP + 1.7, 0.4], [7.6, UP + 1.5, -1.2], [6.6, UP + 1.6, 1.9]];
-  const lp = new Float32Array([0, 1, 1, 2, 2, 3, 1, 4, 4, 3, 0, 2].flatMap((i) => friends[i]));
-  const lg = new THREE.BufferGeometry();
-  lg.setAttribute("position", new THREE.BufferAttribute(lp, 3));
-  const lineMat = new THREE.LineBasicMaterial({ color: "#FF5CDB", transparent: true, opacity: 0.7, toneMapped: false });
-  g.add(new THREE.LineSegments(lg, lineMat));
-  const friendMat = new THREE.MeshBasicMaterial({ color: "#FF5CDB", transparent: true, toneMapped: false });
-  friends.forEach((f) => {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), friendMat);
-    s.position.set(...f);
-    g.add(s);
+  // ---- the gig, an hour before the doors: gear set up on the stage, cases and cables, a few friends early
+  const kit = M.std("#141416", 0.6);
+  const grille = M.std("#26262a", 0.95);
+  const cone = M.std("#0b0b0c", 0.5);
+  // two speaker stacks: a sub with a top box, cones on the front
+  const stack = (x: number, z: number) => {
+    box(0.62, 0.6, 0.55, kit, [x, BY + 0.3, z], g);
+    box(0.5, 0.62, 0.45, kit, [x, BY + 0.91, z], g);
+    box(0.5, 0.5, 0.01, grille, [x, BY + 0.3, z + 0.28], g);
+    box(0.42, 0.52, 0.01, grille, [x, BY + 0.91, z + 0.23], g);
+    cyl(0.2, 0.2, 0.02, cone, [x, BY + 0.3, z + 0.29], g, 20).rotation.x = Math.PI / 2;
+    cyl(0.1, 0.1, 0.02, cone, [x, BY + 0.82, z + 0.24], g, 16).rotation.x = Math.PI / 2;
+    cyl(0.05, 0.05, 0.02, cone, [x, BY + 1.07, z + 0.24], g, 12).rotation.x = Math.PI / 2;
+  };
+  stack(4.4, -4.25);
+  stack(8.35, -4.35);
+  // the DJ table: a folding table with a laptop, a mixer and a lamp, low enough to keep the flower in view
+  const DX = 5.75, DZ = -3.98, DT = BY + 0.78;
+  box(1.3, 0.04, 0.5, M.std("#1d1a17", 0.6), [DX, DT, DZ], g);
+  [-1, 1].forEach((s) => box(0.03, DT - BY, 0.45, kit, [DX + s * 0.6, (DT + BY) / 2, DZ], g));
+  box(0.32, 0.05, 0.26, M.std("#202124", 0.4, 0.3), [DX - 0.15, DT + 0.045, DZ], g); // mixer
+  box(0.3, 0.012, 0.22, M.std("#9a9ca0", 0.35, 0.8), [DX + 0.32, DT + 0.026, DZ + 0.03], g); // laptop base
+  const lid = box(0.3, 0.2, 0.012, M.std("#9a9ca0", 0.35, 0.8), [DX + 0.32, DT + 0.12, DZ - 0.09], g);
+  lid.rotation.x = -0.25;
+  box(0.27, 0.17, 0.002, M.glow("#3DF2FF"), [DX + 0.32, DT + 0.12, DZ - 0.082], g).rotation.x = -0.25;
+  // monitor wedges on the stage lip, a mic stand, and a guitar resting on its stand
+  [4.85, 6.65].forEach((x) => {
+    const w = box(0.5, 0.26, 0.34, kit, [x, BY + 0.13, -3.86], g);
+    w.rotation.x = 0.35;
+  });
+  cyl(0.12, 0.12, 0.02, kit, [5.05, BY + 0.01, -3.82], g, 16);
+  cyl(0.01, 0.01, 1.45, kit, [5.05, BY + 0.73, -3.82], g, 8);
+  const mic = cyl(0.022, 0.018, 0.14, M.std("#2b2b2e", 0.4, 0.6), [5.05, BY + 1.5, -3.76], g, 12);
+  mic.rotation.x = 0.6;
+  const guitar = new THREE.Group();
+  const bodyMat = M.std("#8a1e1e", 0.35);
+  cyl(0.17, 0.17, 0.07, bodyMat, [0, 0.27, 0], guitar, 20).rotation.x = Math.PI / 2;
+  cyl(0.13, 0.13, 0.07, bodyMat, [0, 0.52, 0], guitar, 20).rotation.x = Math.PI / 2;
+  box(0.05, 0.55, 0.025, M.walnut(), [0, 0.92, 0.01], guitar);
+  box(0.07, 0.12, 0.03, M.std("#1a1a1a", 0.5), [0, 1.24, 0.01], guitar);
+  guitar.position.set(7.05, BY + 0.02, -4.3);
+  guitar.rotation.set(-0.18, -0.4, 0);
+  g.add(guitar);
+  // three flight cases stacked in the south-east corner, a cooler by the south parapet
+  const caseMat = M.std("#1b1c1f", 0.55, 0.2);
+  const edge = M.std("#8c8f94", 0.4, 0.8);
+  const fcase = (w: number, h: number, d: number, x: number, y: number, z: number, ry: number) => {
+    const c = new THREE.Group();
+    box(w, h, d, caseMat, [0, h / 2, 0], c);
+    [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => box(0.035, h + 0.01, 0.035, edge, [(sx * w) / 2, h / 2, (sz * d) / 2], c)));
+    c.position.set(x, y, z);
+    c.rotation.y = ry;
+    g.add(c);
+  };
+  fcase(0.9, 0.55, 0.6, 8.25, UP, 2.4, 0.1);
+  fcase(0.7, 0.45, 0.5, 8.2, UP + 0.55, 2.4, -0.05);
+  fcase(0.6, 0.5, 0.55, 8.4, UP, 1.55, 0.35);
+  box(0.6, 0.38, 0.38, M.std("#2f6fa8", 0.5), [6.05, UP + 0.19, 2.6], g); // cooler
+  box(0.62, 0.05, 0.4, M.std("#f1efe8", 0.6), [6.05, UP + 0.4, 2.6], g);
+  // gaffer-taped cables: from the table to each stack, and one across to the cases
+  const cable = M.std("#0a0a0a", 0.8);
+  const run = (a: [number, number], b: [number, number], y: number) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const c = box(len, 0.012, 0.03, cable, [(a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2], g);
+    c.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+  };
+  run([DX, DZ], [4.4, -4.0], BY + 0.006);
+  run([DX, DZ], [8.1, -4.1], BY + 0.006);
+  run([7.6, -3.75], [8.0, 1.3], UP + 0.006);
+  [[7.7, -2.5], [7.85, -0.6], [7.95, 0.9]].forEach(([x, z]) => box(0.09, 0.004, 0.12, M.std("#c8b48a", 0.8), [x, UP + 0.013, z], g)); // tape
+  // plants along the parapet
+  const pot = M.std("#7a4a34", 0.85);
+  const leaf = new THREE.MeshStandardMaterial({ color: "#3f6e3a", roughness: 0.9, flatShading: true });
+  [[4.9, 2.6], [7.3, 2.6], [8.6, 0.55], [8.6, -3.45]].forEach(([x, z], i) => {
+    cyl(0.17, 0.13, 0.32, pot, [x, UP + 0.16, z], g, 12);
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + (i % 2) * 0.06, 0), leaf);
+    bush.position.set(x, UP + 0.55, z);
+    bush.scale.y = 1.3;
+    g.add(bush);
+  });
+  // friends who came early: one instanced mesh, leaning on the parapets
+  const person = mergeGeometries([
+    new THREE.CapsuleGeometry(0.17, 0.85, 4, 10).translate(0, 0.62, 0),
+    new THREE.SphereGeometry(0.11, 12, 10).translate(0, 1.3, 0), // capsule top is at 1.215
+  ]);
+  const people = new THREE.InstancedMesh(person, new THREE.MeshStandardMaterial({ roughness: 0.9 }), FRIENDS.length);
+  const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), ps = new THREE.Vector3(), pc = new THREE.Color();
+  FRIENDS.forEach((f, i) => {
+    pq.setFromEuler(new THREE.Euler(f.lean, f.face, 0));
+    people.setMatrixAt(i, pm.compose(pv.set(f.x, f.y, f.z), pq, ps.set(1, f.h, 1)));
+    people.setColorAt(i, pc.set(["#1c2026", "#241a1e", "#1b211b", "#201c26"][i % 4])); // dark, so they read as silhouettes
+  });
+  g.add(people);
+
+  // gig posters on the dark-clad hall wall, pasted slightly askew
+  const poster = (lines: string[], bg: string, ink: string, accent: string) =>
+    new THREE.MeshStandardMaterial({
+      roughness: 0.9,
+      map: canvasTex(256, 360, (x) => {
+        x.fillStyle = bg;
+        x.fillRect(0, 0, 256, 360);
+        x.fillStyle = accent;
+        x.fillRect(0, 250, 256, 16);
+        x.fillStyle = ink;
+        x.textAlign = "center";
+        x.font = "800 40px 'Instrument Sans', sans-serif";
+        lines.forEach((l, k) => x.fillText(l, 128, 80 + k * 48));
+        x.font = "600 17px 'Geist Mono', 'Courier New', monospace";
+        x.fillText("ON THE ROOF · TONIGHT", 128, 310);
+      }),
+    });
+  const posters = [
+    { z: -2.6, y: UP + 1.65, rz: 0.03, mat: poster(["MOSHGRID", "LIVE"], "#C6FF3D", "#0b0b0b", "#FF5CDB") },
+    { z: -1.0, y: UP + 1.5, rz: -0.04, mat: poster(["NO SIGNAL", "NEEDED"], "#111111", "#ffffff", "#3DF2FF") },
+    { z: 0.6, y: UP + 1.7, rz: 0.02, mat: poster(["FIND YOUR", "FRIENDS"], "#FF5CDB", "#0b0b0b", "#C6FF3D") },
+  ];
+  posters.forEach((pp) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), pp.mat);
+    m.position.set(x0 + 0.03, pp.y, pp.z);
+    m.rotation.set(0, Math.PI / 2, pp.rz);
+    g.add(m);
   });
 
   return {
@@ -279,15 +394,10 @@ export function buildRooftop(ctx: Ctx): Room {
       loops.rotation.z = -(t / 48) * Math.PI * 2; // one clockwise turn every 48 s, like the site
       pinkTrail.getPointAt((t / 7) % 1, ball.position); // the ball goes round its trail every 7 s
       hub.scale.setScalar(1 + beat * 0.35);
-      ptsMat.size = 0.06 + beat * 0.05 + Math.sin(t * 3) * 0.006;
     },
     onPreset: (p) => {
-      // morning (no city lights) dims the crowd to 30%; golden and night keep it full
+      // the bulbs glow less in the morning sun
       const morning = Math.min(1, Math.max(0, 1 - p.cityLights / 0.4));
-      const k = 1 - 0.7 * morning;
-      ptsMat.opacity = k;
-      lineMat.opacity = 0.7 * k;
-      friendMat.opacity = k;
       haloMat.opacity = 0.7 * (1 - 0.5 * morning);
     },
   };

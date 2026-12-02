@@ -137,16 +137,27 @@ export function buildOutside() {
 
   group.add(northGarden(rng(11)));
 
-  // stars on the upper sky
-  const n = 260;
+  // stars: a calm, sparse field. Brightness falls off like a power law (many faint, a few bright), they fade
+  // toward the horizon (below about 12°), and there are none where the storm cloud covers the north sky
+  const n = 450;
   const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
   for (let i = 0; i < n; i++) {
-    const a = r() * Math.PI * 2, el = 0.25 + r() * 1.2;
-    pos.set([Math.cos(a) * Math.cos(el) * 85, Math.sin(el) * 85, Math.sin(a) * Math.cos(el) * 85], i * 3);
+    const a = r() * Math.PI * 2, el = Math.asin(r()); // uniform over the dome
+    const d = [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)];
+    pos.set(d.map((v) => v * 85), i * 3);
+    const storm = smooth(0.1, -0.6, d[2]) * (1 - smooth(0.5, 0.8, d[1])); // the sky shader's storm cover
+    const k = Math.pow(r(), 4) * smooth(0.05, 0.21, d[1]) * (1 - storm);
+    col.set([k, k, k * 1.05], i * 3);
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const starMat = new THREE.PointsMaterial({ color: "#ffffff", size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
+  starGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const starMat = new THREE.PointsMaterial({ vertexColors: true, size: 1.2, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const stars = new THREE.Points(starGeo, starMat);
   group.add(stars);
 
