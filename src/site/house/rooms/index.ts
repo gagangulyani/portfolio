@@ -15,7 +15,7 @@ export * from "./shared";
 export const spots: Spot[] = [
   { id: "hall", room: "hall", pos: [-0.3, EYE, 2.2], yaw: deg(4), pitch: deg(4), title: "Hallway", caption: "Come in. The living room and workroom open off the hall, and the stairs go up to the studio and the rooftop." },
   { id: "living", room: "living", pos: [-5.75, EYE, 1.7], yaw: 0, pitch: deg(2), title: "Living room", caption: "Where the community lives: Delhi Devs meetups and the book club.", page: "/community" },
-  { id: "living-records", room: "living", pos: [-6.2, 1.55, -0.4], yaw: deg(90), pitch: deg(-9), title: "The record player", caption: "Every job so far, pressed on vinyl. Click the turntable for the full tracklist.", page: "/work" },
+  { id: "living-records", room: "living", pos: [-3.6, 1.55, -2.4], yaw: deg(32), pitch: deg(-12), title: "The record player", caption: "Every job so far, pressed on vinyl. Click the turntable for the full tracklist.", page: "/work" },
   { id: "living-wall", room: "living", pos: [-5.75, EYE, -1.6], yaw: deg(180), pitch: deg(3), title: "Meetup wall", caption: "Photos from meetups I’ve hosted across Delhi NCR.", page: "/community" },
   { id: "work", room: "work", pos: [5.6, 1.5, -2.2], yaw: deg(-70), pitch: deg(-4), title: "Workroom", caption: "Where I build. The screens show MoshGrid, Delhi Devs and my GitHub projects.", page: "/projects" },
   { id: "work-photo", room: "work", pos: [3.4, EYE, -0.9], yaw: deg(-90), pitch: deg(2), title: "Photography corner", caption: "A wall of photos I’ve shot and put on Unsplash. Tap a print to open it there.", page: "/photos" },
