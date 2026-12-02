@@ -133,9 +133,9 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .house-card-close:hover { background: rgba(26,20,14,.08); }
 /* phones: a compact card so the room stays in view */
 @media (max-width: 759px) {
-  .house-card { left: .75rem; right: .75rem; bottom: 4.6rem; padding: .75rem .9rem .85rem; }
+  .house-card { left: .75rem; right: .75rem; bottom: 4.6rem; padding: .75rem .9rem .85rem; max-height: 45%; overflow-y: auto; }
   .house-card h2 { font-size: 1.25rem; }
-  .house-card p { font-size: .9rem; line-height: 1.4; margin-bottom: .6rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .house-card p { font-size: .9rem; line-height: 1.4; margin-bottom: .6rem; }
   .house-card .btn { min-height: 2.3rem; }
   .house-card h2 + .btn { margin-top: .25rem; }
   .tour-next { margin-top: .6rem; }
@@ -210,6 +210,9 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .plan-living { background: #3a1f16; }
 .plan-mosh { background: #101010; }
 .plan-studio { background: var(--felt); }
+/* the say-hi room sits behind the hallway: top row, middle */
+.plan-contact { grid-row: 1; grid-column: 2; background: #1f2b33; }
+.plan-contact ~ .plan-room { grid-row: 2; }
 @media (min-width: 760px) { .house-map { left: 2rem; right: auto; bottom: 5.25rem; width: 24rem; } }
 .house-map { max-height: calc(100% - 10rem); overflow-y: auto; }
 .plan-pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }

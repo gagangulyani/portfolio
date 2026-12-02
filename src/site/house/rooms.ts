@@ -7,7 +7,7 @@ import {
   monitor, neon, photoPlane, pianoKeys, plant, plaque, rbox, shell, sign, sofa, sticker, table, tripodCamera, type Lazy, type V3,
 } from "./kit";
 
-export type RoomId = "hall" | "living" | "work" | "landing" | "studio" | "mosh";
+export type RoomId = "hall" | "living" | "work" | "landing" | "studio" | "mosh" | "contact";
 export type Action = { page: string } | { spot: string } | { beat: true } | { href: string; cta: string };
 export type Hot = { obj: THREE.Object3D; label: string; blurb: string; action: Action };
 export type LightDef = { pos: V3; color: string; intensity: number; distance: number };
@@ -43,6 +43,7 @@ export const spots: Spot[] = [
   { id: "studio-gigs", room: "studio", pos: [-5.75, UP + EYE, -1.4], yaw: deg(180), pitch: deg(1), title: "Front row", caption: "Lollapalooza, Linkin Park, Tiësto, Zedd, Armin, Flowdan. I go to every gig I can.", page: "/studio" },
   { id: "mosh", room: "mosh", pos: [3.5, UP + EYE, 2.0], yaw: deg(-38), pitch: deg(2), title: "The pit", caption: "MoshGrid: find your friends in the crowd, even when the network dies.", href: links.moshgrid, cta: "Open MoshGrid" },
   { id: "mosh-phones", room: "mosh", pos: [5.75, UP + 1.5, -0.6], yaw: 0, pitch: deg(4), title: "MoshGrid, up close", caption: "Real screens from the app: find a friend, chat with your crew, call for help.", href: links.moshgrid, cta: "Open MoshGrid" },
+  { id: "contact", room: "contact", pos: [0, EYE, -5.7], yaw: 0, pitch: deg(2), title: "Say hi", caption: "Write to me about product, side projects, meetups, or which gig you’re going to next. Or book a call.", href: links.email, cta: "Email me" },
 ];
 
 export const entry: V3 = [0, EYE, 7.2];
@@ -70,7 +71,7 @@ function onWall(g: THREE.Object3D, wall: "n" | "s" | "e" | "w", along: number, y
 }
 
 export function buildHouse(ctx: Ctx) {
-  const rooms: Room[] = [hall(ctx), living(ctx), work(ctx), landing(ctx), studio(ctx), mosh(ctx)];
+  const rooms: Room[] = [hall(ctx), living(ctx), work(ctx), landing(ctx), studio(ctx), mosh(ctx), contact(ctx)];
   return rooms;
 }
 
@@ -88,12 +89,14 @@ function hall(ctx: Ctx): Room {
         { wall: "e", at: 2.0, width: 1.0, height: 2.25 },
         { wall: "e", at: -4.25, width: 1.0, height: 2.25, bottom: UP },
         { wall: "s", at: 0, width: 1.3, height: 2.5 },
+        { wall: "n", at: -1.95, width: 0.9, height: 2.25 },
       ],
     }),
   );
   // felt wainscot
-  box(4.86, 1.0, 0.02, M.std(palette.felt, 0.9), [0, 0.5, -4.93], g);
-  box(4.86, 0.03, 0.04, M.brass(), [0, 1.0, -4.92], g);
+  // (stops short of the doorway to the contact room)
+  box(3.84, 1.0, 0.02, M.std(palette.felt, 0.9), [0.51, 0.5, -4.93], g);
+  box(3.84, 0.03, 0.04, M.brass(), [0.51, 1.0, -4.92], g);
 
   // upper landing slab (with a hole for the stairs)
   const slab = M.std("#cfc6b5", 0.9);
@@ -132,10 +135,10 @@ function hall(ctx: Ctx): Room {
 
   // name plaque and big portrait on the back wall, under the landing
   const portrait = framed("/me/portrait-arms-crossed.jpg", 2.1, 1.37, lazy, "brass");
-  onWall(portrait, "n", -0.9, 1.95, -4.92);
+  onWall(portrait, "n", -0.25, 1.95, -4.92);
   g.add(portrait);
   const name = plaque("Gagan Deep Singh", "Product engineer, indie hacker, meetup host", 1.3, 0.34);
-  onWall(name, "n", -0.9, 0.98 + 0.25, -4.9);
+  onWall(name, "n", -0.25, 0.98 + 0.25, -4.9);
   name.position.y = 0.82;
   name.position.z += 0.03;
   g.add(name);
@@ -183,6 +186,7 @@ function hall(ctx: Ctx): Room {
   hot(ctx, lbl("Workroom", "Code and photography", [2.43, 2.55, 2.0], -Math.PI / 2), "Workroom", "Code and photography", { spot: "work" });
   hot(ctx, lbl("Studio", "Music", [-2.43, UP + 2.55, -3.2], Math.PI / 2), "Studio", "Music", { spot: "studio" });
   hot(ctx, lbl("The pit", "MoshGrid", [2.43, UP + 2.55, -4.25], -Math.PI / 2), "The pit", "MoshGrid", { spot: "mosh" });
+  hot(ctx, lbl("Say hi", "Email, calls and DMs", [-1.95, 2.55, -4.93], 0), "Say hi", "Email, calls and DMs", { spot: "contact" });
 
   // front door, chandelier, console, plant, rug
   const front = doorLeaf(1.3, 2.5, "#3b2a1f");
@@ -372,35 +376,44 @@ function spillTexture() {
  * Hang a painted door in a wall opening, hinged to swing into the side room. On the hall side it gets a walnut
  * frame and a strip of warm light under it, so a closed door still reads as a door and not a dark hole.
  */
-function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e", paint: string, y = 0) {
-  const W = 1.0;
+function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e" | "n", paint: string, y = 0, W = 1.0) {
   const H = 2.25;
   // the side room is hidden while its door is shut, so the doorway is flagged to live with the hall instead
   const dw = new THREE.Group();
   dw.userData.doorway = true;
   g.add(dw);
-  g = dw;
   const leaf = doorLeaf(W, H, undefined, paint);
-  // opening spans z-0.5..z+0.5 on the wall at x
-  leaf.position.set(x + (side === "w" ? -0.03 : 0.03), y, z + (side === "w" ? 0.5 : -0.5));
-  leaf.rotation.y = side === "w" ? Math.PI / 2 : -Math.PI / 2;
-  g.add(leaf);
-
-  const out = side === "w" ? 1 : -1; // towards the hall
-  const fx = x + out * 0.075;
   const frame = M.walnut();
-  box(0.03, H + 0.09, 0.09, frame, [fx, y + (H + 0.09) / 2, z - W / 2 - 0.045], g);
-  box(0.03, H + 0.09, 0.09, frame, [fx, y + (H + 0.09) / 2, z + W / 2 + 0.045], g);
-  box(0.03, 0.09, W + 0.18, frame, [fx, y + H + 0.045, z], g);
-  // light from the room beyond: a bright gap at the threshold and a soft pool on the hall floor
-  box(0.04, 0.014, W - 0.06, M.glow("#ffc27a"), [x + out * 0.01, y + 0.007, z], g);
   const pool = new THREE.Mesh(
     new THREE.PlaneGeometry(W - 0.04, 0.55),
     new THREE.MeshBasicMaterial({ map: spillTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5, toneMapped: false }),
   );
-  pool.rotation.set(-Math.PI / 2, 0, out > 0 ? Math.PI / 2 : -Math.PI / 2); // bright edge at the door
-  pool.position.set(x + out * (0.08 + 0.275), y + 0.004, z);
-  g.add(pool);
+  if (side === "n") {
+    // wall along x at z, room beyond toward -z, hall toward +z; (x, z) is the middle of the opening
+    leaf.position.set(x - W / 2, y, z - 0.03);
+    const fz = z + 0.075;
+    box(0.09, H + 0.09, 0.03, frame, [x - W / 2 - 0.045, y + (H + 0.09) / 2, fz], dw);
+    box(0.09, H + 0.09, 0.03, frame, [x + W / 2 + 0.045, y + (H + 0.09) / 2, fz], dw);
+    box(W + 0.18, 0.09, 0.03, frame, [x, y + H + 0.045, fz], dw);
+    box(W - 0.06, 0.014, 0.04, M.glow("#ffc27a"), [x, y + 0.007, z + 0.01], dw);
+    pool.rotation.set(-Math.PI / 2, 0, 0); // bright edge at the door
+    pool.position.set(x, y + 0.004, z + 0.08 + 0.275);
+  } else {
+    // opening spans z-W/2..z+W/2 on the wall at x
+    leaf.position.set(x + (side === "w" ? -0.03 : 0.03), y, z + (side === "w" ? W / 2 : -W / 2));
+    leaf.rotation.y = side === "w" ? Math.PI / 2 : -Math.PI / 2;
+    const out = side === "w" ? 1 : -1; // towards the hall
+    const fx = x + out * 0.075;
+    box(0.03, H + 0.09, 0.09, frame, [fx, y + (H + 0.09) / 2, z - W / 2 - 0.045], dw);
+    box(0.03, H + 0.09, 0.09, frame, [fx, y + (H + 0.09) / 2, z + W / 2 + 0.045], dw);
+    box(0.03, 0.09, W + 0.18, frame, [fx, y + H + 0.045, z], dw);
+    // light from the room beyond: a bright gap at the threshold and a soft pool on the hall floor
+    box(0.04, 0.014, W - 0.06, M.glow("#ffc27a"), [x + out * 0.01, y + 0.007, z], dw);
+    pool.rotation.set(-Math.PI / 2, 0, out > 0 ? Math.PI / 2 : -Math.PI / 2); // bright edge at the door
+    pool.position.set(x + out * (0.08 + 0.275), y + 0.004, z);
+  }
+  dw.add(leaf);
+  dw.add(pool);
   return leaf;
 }
 
@@ -872,5 +885,81 @@ function mosh(ctx: Ctx): Room {
       ptsMat.size = 0.06 + beat * 0.05 + Math.sin(t * 3) * 0.006;
       phones.forEach((p, i) => (p.position.y = UP + 1.55 + (i === 1 ? 0.12 : 0) + Math.sin(t * 1.2 + i) * 0.025));
     },
+  };
+}
+
+// ---------------- contact: say hi ----------------
+function contact(ctx: Ctx): Room {
+  const g = new THREE.Group();
+  const lazy: Lazy[] = [];
+  const ink = M.std("#1f2b33", 0.95);
+  g.add(shell({ x0: -2.5, x1: 2.5, z0: -9, z1: -5, y0: 0, h: 3.0, wall: ink, ceiling: M.std("#172027"), skirting: M.brass(), doors: [{ wall: "s", at: -1.95, width: 0.9, height: 2.25 }] }));
+
+  const hi = neon("Say hi", "#ffc27a", 1.7, 0.5);
+  hi.position.set(0, 2.55, -8.92);
+  g.add(hi);
+
+  // postcards on the back wall, each one a way to reach me
+  type Card = [string, string, string, string, Action];
+  const cards: Card[] = [
+    ["Email", links.emailLabel, "#efe8da", "#1a140e", { href: links.email, cta: "Email me" }],
+    ["Book a call", "Pick a time on Calendly", "#c9a45c", "#1a140e", { href: links.calendly, cta: "Book a call" }],
+    ["LinkedIn", "Posts and DMs", "#2f5f8a", "#f4efe6", { href: links.linkedin, cta: "Open LinkedIn" }],
+    ["X", "@GaganGulyani", "#121212", "#f4efe6", { href: links.x, cta: "Open X" }],
+    ["GitHub", "gagangulyani", "#2b2f36", "#f4efe6", { href: links.github, cta: "Open GitHub" }],
+    ["Instagram", "@gagan_gulyani", "#8e2b5a", "#f4efe6", { href: links.instagram, cta: "Open Instagram" }],
+  ];
+  cards.forEach(([title, sub, bg, fg, action], i) => {
+    const c = i % 3;
+    const r = Math.floor(i / 3);
+    const w = 1.15;
+    const h = 0.7;
+    const card = sign(
+      [
+        { text: title, font: "400 150px Gloock, Georgia, serif", color: fg, y: 0.4 },
+        { text: sub, font: "600 62px 'Instrument Sans', sans-serif", color: fg, y: 0.74 },
+      ],
+      w, h, bg,
+    );
+    card.position.set((c - 1) * 1.4, 1.75 - r * 0.88, -8.92);
+    card.rotation.z = [0.02, -0.015, 0.01, -0.02, 0.015, -0.01][i];
+    g.add(card);
+    // a brass pin on each card
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), M.brass());
+    pin.position.set(card.position.x, card.position.y + h / 2 - 0.06, -8.9);
+    g.add(pin);
+    hot(ctx, card, title, sub, action);
+  });
+
+  // a writing desk with a letter, under a wall lamp, by the east wall
+  const desk = table(1.3, 0.65, 0.76, M.walnut());
+  desk.position.set(1.7, 0, -6.6);
+  desk.rotation.y = -Math.PI / 2;
+  g.add(desk);
+  contactShadow(1.5, 0.8, [1.7, 0.01, -6.6], g);
+  const ch = chair("#7a2a35");
+  ch.position.set(1.05, 0, -6.6);
+  ch.rotation.y = -Math.PI / 2;
+  g.add(ch);
+  const letter = box(0.3, 0.004, 0.21, M.std("#f4efe6", 0.8), [1.75, 0.765, -6.55], g);
+  letter.rotation.y = 0.25;
+  hot(ctx, letter, "Write to me", links.emailLabel, { href: links.email, cta: "Email me" });
+  const env = box(0.24, 0.006, 0.14, M.std("#c9a45c", 0.7), [1.6, 0.77, -6.95], g);
+  env.rotation.y = -0.2;
+
+  // mail slots by the door
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 4; c++) box(0.22, 0.16, 0.25, M.walnut(), [-2.33, 1.2 + r * 0.18, -6.2 - c * 0.24], g);
+  const pl = plant(1.1);
+  pl.position.set(-2.0, 0, -8.5);
+  g.add(pl);
+
+  return {
+    id: "contact", name: "Say hi", floor: 0, group: g, lazy,
+    lights: [
+      { pos: [0, 2.6, -7.2], color: "#ffd2a8", intensity: 10, distance: 8 },
+      { pos: [1.9, 1.8, -6.6], color: "#ffb866", intensity: 4, distance: 4 },
+    ],
+    door: { inside: [-1.95, EYE, -5.8], outside: [-1.95, EYE, -4.2], pivot: addDoor(g, -1.95, -5, "n", "#c9a45c", 0, 0.9), open: 1.75 },
   };
 }

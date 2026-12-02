@@ -15,7 +15,7 @@ const SPEED = 2.6;
 type Callbacks = {
   onHover: (h: { label: string; blurb: string } | null, x: number, y: number) => void;
   onSpot: (s: Spot | null) => void;
-  onAction: (a: Action, label: string) => void;
+  onAction: (a: Action, label: string, blurb: string) => void;
   onTour: (on: boolean) => void;
   onRoom: (id: RoomId) => void;
 };
@@ -34,6 +34,8 @@ const GROUND: Rect[] = [
   [2.65, 8.85, -4.85, 2.85], // work
   [-2.75, -2.25, 0.1, 0.9], // living door
   [2.25, 2.75, 1.6, 2.4], // work door
+  [-2.35, 2.35, -8.85, -5.15], // contact
+  [-2.3, -1.6, -5.25, -4.75], // contact door
 ];
 const UPPER: Rect[] = [
   [-2.35, 0.72, -4.85, -1.62], // landing
@@ -56,8 +58,9 @@ function floorAt(x: number, z: number, y: number): number | null {
   return UPPER.some((r) => inRect(x, z, r)) ? UP : null;
 }
 
-function roomAt(x: number, y: number): RoomId {
+function roomAt(x: number, y: number, z: number): RoomId {
   const up = y - EYE > 1.6;
+  if (!up && z < -5) return "contact";
   if (x < -2.5) return up ? "studio" : "living";
   if (x > 2.5) return up ? "mosh" : "work";
   return up ? "landing" : "hall";
@@ -264,7 +267,7 @@ export class House {
     const here = this.pos;
     const w = (l: LightDef) => {
       const d = Math.hypot(l.pos[0] - here.x, l.pos[1] - here.y, l.pos[2] - here.z);
-      const same = roomAt(l.pos[0], l.pos[1] + EYE - 1) === this.room;
+      const same = roomAt(l.pos[0], l.pos[1] + EYE - 1, l.pos[2]) === this.room;
       return d - (same ? 6 : 0);
     };
     cands.sort((a, b) => w(a) - w(b));
@@ -330,8 +333,8 @@ export class House {
   private routeTo(target: THREE.Vector3, yaw?: number, pitch?: number) {
     this.cb.onSpot(null);
     this.arriveSpot = null;
-    const from = roomAt(this.pos.x, this.pos.y);
-    const to = roomAt(target.x, target.y);
+    const from = roomAt(this.pos.x, this.pos.y, this.pos.z);
+    const to = roomAt(target.x, target.y, target.z);
     const byId = (id: RoomId) => this.rooms.find((r) => r.id === id)!;
     const v = (p: V3) => new THREE.Vector3(...p);
     const pts: THREE.Vector3[] = [];
@@ -545,7 +548,7 @@ export class House {
       if ("spot" in h.action) {
         this.stopTour();
         this.goSpot(h.action.spot);
-      } else this.cb.onAction(h.action, h.label);
+      } else this.cb.onAction(h.action, h.label, h.blurb);
       return;
     }
     // walk to a spot on the floor
@@ -607,7 +610,7 @@ export class House {
       d.pivot.rotation.y = (d.pivot.userData.base ??= d.pivot.rotation.y) + d.open * d.a;
     });
 
-    const room = roomAt(this.pos.x, this.pos.y);
+    const room = roomAt(this.pos.x, this.pos.y, this.pos.z);
     if (room !== this.room) {
       this.room = room;
       this.cb.onRoom(room);

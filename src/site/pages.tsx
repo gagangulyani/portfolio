@@ -97,12 +97,12 @@ export function Home() {
   const callbacks = {
     onHover: (h: { label: string; blurb: string } | null, x: number, y: number) => setHover(h ? { ...h, x, y } : null),
     onSpot: (s: Spot | null) => setCard(s ? { title: s.title, text: s.caption, page: s.page, href: s.href, cta: s.cta } : null),
-    onAction: (a: Action, label: string) => {
+    onAction: (a: Action, label: string, blurb: string) => {
       if ("beat" in a) return toggleBeat();
-      if ("href" in a) return setCard({ title: label, text: "", href: a.href, cta: a.cta });
+      if ("href" in a) return setCard({ title: label, text: blurb, href: a.href, cta: a.cta });
       if ("page" in a) {
         const page = pages.find((p) => p.path === a.page);
-        setCard({ title: label, text: page?.blurb ?? "", page: a.page });
+        setCard({ title: label, text: blurb || page?.blurb || "", page: a.page });
       }
     },
     onTour: setTouring,
@@ -211,6 +211,7 @@ const floors: { name: string; rooms: { id: RoomId; name: string; spot: string }[
   {
     name: "Downstairs",
     rooms: [
+      { id: "contact", name: "Say hi", spot: "contact" },
       { id: "living", name: "Living room", spot: "living" },
       { id: "hall", name: "Hallway", spot: "hall" },
       { id: "work", name: "Workroom", spot: "work" },

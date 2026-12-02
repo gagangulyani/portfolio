@@ -14,6 +14,7 @@ const roomName: Record<RoomId, string> = {
   landing: "the reading nook",
   studio: "the studio",
   mosh: "the pit",
+  contact: "the say-hi room",
 };
 
 /** The room the visitor was in before opening a page, if they came from the house. */
@@ -36,6 +37,12 @@ export function Layout() {
   useEffect(() => {
     window.scrollTo(0, 0);
     setMenu(false);
+  }, [pathname]);
+
+  // tab title per page
+  useEffect(() => {
+    const page = pages.find((p) => p.path === pathname);
+    document.title = page ? `${page.title} | Gagan Deep Singh` : "Gagan Deep Singh | Product Engineer & Indie Hacker";
   }, [pathname]);
 
   // the home page is the house: one screen, nothing to scroll
