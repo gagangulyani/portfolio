@@ -1,0 +1,174 @@
+import * as THREE from "three";
+import { gigs, photos } from "../../content";
+import { palette } from "../../three/textures";
+import { M, box, contactShadow, cyl, doorLeaf, framed, plant, plaque, shell, sign, table, type Lazy, type V3 } from "../kit";
+import { EYE, UP } from "../plan";
+import { entry, hot, onWall, type Ctx, type Room } from "./shared";
+
+// ---------------- hall ----------------
+export function buildHall(ctx: Ctx): Room {
+  const g = new THREE.Group();
+  const lazy: Lazy[] = [];
+  const wallMat = M.std("#e9e1d1", 0.95);
+  g.add(
+    shell({
+      x0: -2.5, x1: 2.5, z0: -5, z1: 3, y0: 0, h: 6.2, wall: wallMat, ceiling: M.std("#d9d0bf"), skirting: M.walnut(),
+      doors: [
+        { wall: "w", at: 0.5, width: 1.0, height: 2.25 },
+        { wall: "w", at: -3.2, width: 1.0, height: 2.25, bottom: UP },
+        { wall: "e", at: 2.0, width: 1.0, height: 2.25 },
+        { wall: "e", at: -4.25, width: 1.0, height: 2.25, bottom: UP },
+        { wall: "s", at: 0, width: 1.3, height: 2.5 },
+        { wall: "n", at: -1.95, width: 0.9, height: 2.25 },
+      ],
+    }),
+  );
+  // felt wainscot
+  // (stops short of the doorway to the contact room)
+  box(3.84, 1.0, 0.02, M.std(palette.felt, 0.9), [0.51, 0.5, -4.93], g);
+  box(3.84, 0.03, 0.04, M.brass(), [0.51, 1.0, -4.92], g);
+
+  // upper landing slab (with a hole for the stairs)
+  const slab = M.std("#cfc6b5", 0.9);
+  box(3.3, 0.2, 3.5, slab, [-0.85, UP - 0.1, -3.25], g);
+  box(1.7, 0.2, 1.52, slab, [1.65, UP - 0.1, -4.24], g);
+  box(3.3, 0.02, 3.5, M.walnut(), [-0.85, UP + 0.005, -3.25], g);
+  box(1.7, 0.02, 1.52, M.walnut(), [1.65, UP + 0.005, -4.24], g);
+
+  // stairs
+  const stepMat = M.walnut();
+  for (let i = 0; i < 16; i++) {
+    const top = (i + 1) * 0.2;
+    const z = 1.0 - (i + 0.5) * 0.28;
+    box(1.5, top, 0.28, stepMat, [1.62, top / 2, z], g);
+    box(1.52, 0.025, 0.3, M.std("#3a2a1f", 0.5), [1.62, top + 0.012, z + 0.005], g);
+  }
+  // railings: stairs edge, landing edge
+  const rail = M.brass();
+  for (let i = 0; i <= 16; i += 2) {
+    const y = i * 0.2;
+    const z = 1.0 - i * 0.28;
+    cyl(0.012, 0.012, 0.95, rail, [0.88, y + 0.475, z], g, 8);
+  }
+  const len = Math.hypot(16 * 0.28, 16 * 0.2);
+  const hr = cyl(0.02, 0.02, len, rail, [0.88, 1.6 + 0.95, 1.0 - 8 * 0.28], g, 10);
+  hr.rotation.x = -Math.atan2(16 * 0.28, 16 * 0.2);
+  // landing guard rails
+  box(3.3, 0.04, 0.04, rail, [-0.85, UP + 0.95, -1.52], g);
+  box(0.04, 0.04, 2.0, rail, [0.82, UP + 0.95, -2.5], g);
+  for (let x = -2.4; x <= 0.8; x += 0.32) cyl(0.01, 0.01, 0.95, rail, [x, UP + 0.475, -1.52], g, 6);
+  for (let z = -3.4; z <= -1.5; z += 0.32) cyl(0.01, 0.01, 0.95, rail, [0.82, UP + 0.475, z], g, 6);
+  // invisible hit slab lying along the stairs (not a tall box, so it doesn't cover the photos on the wall)
+  const stairHit = box(1.5, 0.6, 5.5, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }), [1.62, 1.85, -1.24], g);
+  stairHit.rotation.x = Math.atan2(UP, 4.48);
+  hot(ctx, stairHit, "Upstairs", "Reading nook, studio and the pit", { spot: "landing" });
+
+  // name plaque and big portrait on the back wall, under the landing
+  const portrait = framed("/me/portrait-arms-crossed.jpg", 2.1, 1.37, lazy, "brass");
+  onWall(portrait, "n", -0.25, 1.95, -4.92);
+  g.add(portrait);
+  const name = plaque("Gagan Deep Singh", "Product engineer, indie hacker, meetup host", 1.3, 0.34);
+  onWall(name, "n", -0.25, 0.98 + 0.25, -4.9);
+  name.position.y = 0.82;
+  name.position.z += 0.03;
+  g.add(name);
+
+  // salon wall up the stairs (east wall, inside face x = 2.43): group photos and solos, two rows following the slope
+  // sized so framed photos (+0.09 border) leave a gap in 0.85 m columns, and the top row clears the 6.2 m ceiling
+  const L: [number, number] = [0.7, 0.52];
+  const P: [number, number] = [0.44, 0.58];
+  // each photo opens the post it came from
+  const li = (urn: string) => ({ href: `https://www.linkedin.com/feed/update/urn:li:${urn}/`, cta: "Open on LinkedIn" });
+  const axwell = gigs.find((x) => x.img === "/music/gig-axwell-selfie.jpg")!;
+  type Pic = [string, [number, number], string, { href: string; cta: string }];
+  const salon: Pic[][] = [
+    [["/me/meetup-selfie.jpg", L, "My mental health meetup", li("activity:7368167348442230785")], ["/me/selfie-rock-on.jpg", L, "“You will never become a software engineer”", li("ugcPost:7338557791860600832")]],
+    [["/me/lollapalooza.jpg", L, "Five days of January", li("activity:7438602376690769920")], ["/me/meetup-cafe.jpg", L, "The book club", li("activity:7520205368854003712")]],
+    [["/me/meetup-arch.jpg", L, "Not making friends at meetups", li("activity:7365778013008924672")], ["/me/pikachu.jpg", P, "The presence of absence", li("ugcPost:7318743022278438912")]],
+    [["/me/airport-mumbai.jpg", L, "Starting something new", li("activity:7472251054038990849")], ["/me/meetup-kneel.jpg", L, "My first mental health meetup", li("activity:7353065479353065477")]],
+    [["/me/friends-selfie.jpg", L, "GitTogether", li("ugcPost:7277677278136836097")], ["/me/peace.jpg", P, "Something I learned the hard way", li("activity:7265021879562756096")]],
+    [["/me/devfest-grow.jpg", P, "DevFest Noida", li("ugcPost:7271230004066185218")], [axwell.img, P, axwell.title, { href: axwell.href, cta: "Watch on Instagram" }]],
+  ];
+  const rise = (z: number) => THREE.MathUtils.clamp((1 - z) * (0.2 / 0.28), 0, UP);
+  salon.forEach((col, c) => {
+    const z = 1.0 - c * 0.85;
+    col.forEach(([url, [w, h], title, link], r) => {
+      const f = framed(url, w, h, lazy, (c + r) % 2 ? "black" : "walnut");
+      onWall(f, "e", z, 1.7 + r * 0.88 + rise(z), 2.43);
+      g.add(f);
+      hot(ctx, f, title, "A post of mine", link);
+    });
+  });
+  // a big group photo high on the west wall, seen from the hall and the landing
+  const bigGroup = framed("/me/meetup-table.jpg", 2.4, 1.35, lazy, "brass");
+  onWall(bigGroup, "w", 1.3, 4.45, -2.43);
+  g.add(bigGroup);
+  hot(ctx, bigGroup, "Delhi Devs Rebooted, meetup #1", "A post of mine", { href: "https://www.linkedin.com/feed/update/urn:li:ugcPost:7354946301274304512/", cta: "Open on LinkedIn" });
+
+  // door labels
+  const lbl = (title: string, sub: string, pos: V3, ry: number) => {
+    const p = plaque(title, sub, 0.7, 0.2);
+    p.position.set(...pos);
+    p.rotation.y = ry;
+    g.add(p);
+    return p;
+  };
+  hot(ctx, lbl("Living room", "Community and records", [-2.43, 2.55, 0.5], Math.PI / 2), "Living room", "Community and records", { spot: "living" });
+  hot(ctx, lbl("Workroom", "Code and photography", [2.43, 2.55, 2.0], -Math.PI / 2), "Workroom", "Code and photography", { spot: "work" });
+  hot(ctx, lbl("Studio", "Music", [-2.43, UP + 2.55, -3.2], Math.PI / 2), "Studio", "Music", { spot: "studio" });
+  hot(ctx, lbl("The pit", "MoshGrid", [2.43, UP + 2.55, -4.25], -Math.PI / 2), "The pit", "MoshGrid", { spot: "mosh" });
+  hot(ctx, lbl("Say hi", "Email, calls and DMs", [-1.95, 2.55, -4.93], 0), "Say hi", "Email, calls and DMs", { spot: "contact" });
+
+  // front door, chandelier, console, plant, rug
+  const front = doorLeaf(1.3, 2.5, "#3b2a1f");
+  front.position.set(-0.65, 0, 2.97);
+  g.add(front);
+  // facade: dark wood cladding around the front door, a porch lamp, a house sign
+  const clad = M.walnut();
+  box(1.85, 6.2, 0.04, clad, [-1.575, 3.1, 3.02], g);
+  box(1.85, 6.2, 0.04, clad, [1.575, 3.1, 3.02], g);
+  box(1.3, 3.7, 0.04, clad, [0, 4.35, 3.02], g);
+  box(1.5, 0.08, 0.12, M.brass(), [0, 2.55, 3.06], g);
+  const sign_ = plaque("Gagan Deep Singh", "Come on in", 0.9, 0.26);
+  sign_.position.set(1.35, 1.6, 3.04);
+  g.add(sign_);
+  const porchLamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), M.glow("#ffd9a0"));
+  porchLamp.position.set(-1.0, 2.2, 3.15);
+  g.add(porchLamp);
+  const chand = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.02, 8, 48), M.brass());
+  ring.rotation.x = Math.PI / 2;
+  chand.add(ring);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), M.glow("#ffd9a0"));
+    b.position.set(Math.cos(a) * 0.55, -0.05, Math.sin(a) * 0.55);
+    chand.add(b);
+  }
+  cyl(0.006, 0.006, 1.2, M.brass(), [0, 0.6, 0], chand, 6);
+  chand.position.set(0, 5.0, 0.6);
+  g.add(chand);
+  const console_ = table(1.3, 0.38, 0.82, M.walnut());
+  console_.position.set(-1.9, 0, 1.6);
+  console_.rotation.y = Math.PI / 2;
+  g.add(console_);
+  contactShadow(0.7, 1.5, [-1.9, 0, 1.6], g);
+  const p = plant(1.1);
+  p.position.set(-1.9, 0, -0.6);
+  g.add(p);
+  contactShadow(0.6, 0.6, [-1.9, 0, -0.6], g);
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4), M.std("#5a2e22", 1));
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(-0.6, 0.006, 0.8);
+  g.add(rug);
+
+  return {
+    id: "hall", name: "Hallway", floor: 0, group: g, lazy,
+    lights: [
+      { pos: [0, 4.8, 0.6], color: "#ffd2a0", intensity: 9, distance: 14 },
+      { pos: [-0.9, 2.6, -3.6], color: "#ffe2b8", intensity: 3, distance: 5 },
+      { pos: [1.8, 3.0, -1.0], color: "#ffd9a8", intensity: 3, distance: 6 },
+    ],
+    door: { inside: [0, EYE, 2.1], outside: entry, pivot: front, open: 1.6 },
+  };
+}

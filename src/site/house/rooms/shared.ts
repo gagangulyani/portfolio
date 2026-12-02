@@ -1,0 +1,114 @@
+import * as THREE from "three";
+import { M, box, doorLeaf, type Lazy, type V3 } from "../kit";
+import { EYE, UP } from "../plan";
+
+// Types and helpers every room file uses.
+
+export const deg = THREE.MathUtils.degToRad;
+
+export const entry: V3 = [0, EYE, 7.2];
+export const stairs: { bottom: V3; top: V3; landing: V3 } = {
+  bottom: [1.62, EYE, 1.7],
+  top: [1.62, UP + EYE, -3.7],
+  landing: [0.4, UP + EYE, -4.1],
+};
+
+export type RoomId = "hall" | "living" | "work" | "landing" | "studio" | "mosh" | "contact";
+export type Action = { page: string } | { spot: string } | { beat: true } | { href: string; cta: string };
+export type Hot = { obj: THREE.Object3D; label: string; blurb: string; action: Action };
+export type LightDef = { pos: V3; color: string; intensity: number; distance: number };
+export type Room = {
+  id: RoomId;
+  name: string;
+  floor: 0 | 1;
+  group: THREE.Group;
+  lazy: Lazy[];
+  lights: LightDef[];
+  door?: { inside: V3; outside: V3; pivot: THREE.Object3D; open: number };
+  update?: (t: number, dt: number, beat: number) => void;
+};
+export type Spot = { id: string; room: RoomId; pos: V3; yaw: number; pitch: number; title: string; caption: string; page?: string; href?: string; cta?: string };
+
+export type LiveScreen = { url: string; hole: THREE.Mesh; w: number; h: number };
+export type Ctx = { hots: Hot[]; live?: LiveScreen };
+
+export function hot(ctx: Ctx, obj: THREE.Object3D, label: string, blurb: string, action: Action) {
+  ctx.hots.push({ obj, label, blurb, action });
+  return obj;
+}
+
+/** Face a wall-hung group into the room. */
+export function onWall(g: THREE.Object3D, wall: "n" | "s" | "e" | "w", along: number, y: number, plane: number) {
+  const alongX = wall === "n" || wall === "s";
+  g.position.set(alongX ? along : plane, y, alongX ? plane : along);
+  g.rotation.y = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[wall];
+  return g;
+}
+
+
+let spillTex: THREE.CanvasTexture | null = null;
+function spillTexture() {
+  if (spillTex) return spillTex;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const x = c.getContext("2d")!;
+  const gr = x.createLinearGradient(0, 0, 0, 64);
+  gr.addColorStop(0, "rgba(255,190,110,0.9)");
+  gr.addColorStop(1, "rgba(255,190,110,0)");
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 64, 64);
+  spillTex = new THREE.CanvasTexture(c);
+  spillTex.colorSpace = THREE.SRGBColorSpace;
+  return spillTex;
+}
+
+/**
+ * Hang a painted door in a wall opening, hinged to swing into the side room. On the hall side it gets a walnut
+ * frame and a strip of warm light under it, so a closed door still reads as a door and not a dark hole.
+ */
+export function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e" | "n", paint: string, y = 0, W = 1.0) {
+  const H = 2.25;
+  // the side room is hidden while its door is shut, so the doorway is flagged to live with the hall instead
+  const dw = new THREE.Group();
+  dw.userData.doorway = true;
+  g.add(dw);
+  const leaf = doorLeaf(W, H, undefined, paint);
+  const frame = M.walnut();
+  const pool = new THREE.Mesh(
+    new THREE.PlaneGeometry(W - 0.04, 0.55),
+    new THREE.MeshBasicMaterial({ map: spillTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5, toneMapped: false }),
+  );
+  if (side === "n") {
+    // wall along x at z, room beyond toward -z, hall toward +z; (x, z) is the middle of the opening
+    leaf.position.set(x - W / 2, y, z - 0.03);
+    const fz = z + 0.075;
+    box(0.09, H + 0.09, 0.03, frame, [x - W / 2 - 0.045, y + (H + 0.09) / 2, fz], dw);
+    box(0.09, H + 0.09, 0.03, frame, [x + W / 2 + 0.045, y + (H + 0.09) / 2, fz], dw);
+    box(W + 0.18, 0.09, 0.03, frame, [x, y + H + 0.045, fz], dw);
+    box(W - 0.06, 0.014, 0.04, M.glow("#ffc27a"), [x, y + 0.007, z + 0.01], dw);
+    pool.rotation.set(-Math.PI / 2, 0, 0); // bright edge at the door
+    pool.position.set(x, y + 0.004, z + 0.08 + 0.275);
+  } else {
+    // opening spans z-W/2..z+W/2 on the wall at x
+    leaf.position.set(x + (side === "w" ? -0.03 : 0.03), y, z + (side === "w" ? W / 2 : -W / 2));
+    leaf.rotation.y = side === "w" ? Math.PI / 2 : -Math.PI / 2;
+    const out = side === "w" ? 1 : -1; // towards the hall
+    const fx = x + out * 0.075;
+    box(0.03, H + 0.09, 0.09, frame, [fx, y + (H + 0.09) / 2, z - W / 2 - 0.045], dw);
+    box(0.03, H + 0.09, 0.09, frame, [fx, y + (H + 0.09) / 2, z + W / 2 + 0.045], dw);
+    box(0.03, 0.09, W + 0.18, frame, [fx, y + H + 0.045, z], dw);
+    // light from the room beyond: a bright gap at the threshold and a soft pool on the hall floor
+    box(0.04, 0.014, W - 0.06, M.glow("#ffc27a"), [x + out * 0.01, y + 0.007, z], dw);
+    pool.rotation.set(-Math.PI / 2, 0, out > 0 ? Math.PI / 2 : -Math.PI / 2); // bright edge at the door
+    pool.position.set(x + out * (0.08 + 0.275), y + 0.004, z);
+  }
+  dw.add(leaf);
+  dw.add(pool);
+  return leaf;
+}
+
+
+export function addDoorUp(g: THREE.Group, x: number, z: number, side: "w" | "e", paint: string) {
+  return addDoor(g, x, z, side, paint, UP);
+}
