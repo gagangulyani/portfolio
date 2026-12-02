@@ -31,12 +31,58 @@ Room identities, as a starting point for the builder:
    - Presets: Morning (cool, bright, sun from the east), Golden hour (warm, low sun from the west), Night (dark blue sky, city lights, lamps up, windows glow from outside).
    - The sky and skyline seen through every window match the preset.
    - Each window throws a soft light patch on the floor and walls, in the window's shape and coloured by the preset.
-2b. **Life outside: calm and chaotic at once.** Beyond the garden and the skyline, the world goes on, always far away and slow:
-   - **Drones:** a few dozen small drones drift in loose flocks across the sky. Some hover, some circle the skyline, a few pass near the house now and then. Each has a blinking light.
-   - **A distant robot war on the horizon:** giant walking mechs as dark silhouettes, moving very slowly, past the city. Now and then, soundless tracer arcs, slow light flashes, and drifting smoke columns.
-   - **Mood:** like watching a storm far away from inside a warm room. Nothing comes near, nothing is loud, nothing is graphic: no blood, no wreckage close by, no sound.
-   - **With the time of day:** in daylight, drones are dark specks and the war is haze and smoke. At golden hour, silhouettes against the orange sky. At night, the blinking drone lights, tracers and flashes carry it.
-   - **Reduced motion:** drones and mechs hold still, and there are no flashes.
+2b. **Life outside: a calm side and a chaos side, with the house as the line between them.**
+   - **Calm side, south (the front, where you arrive):**
+     - rolling hills, and a still lake mirroring the sky;
+     - birds in slow flocks, wind turbines turning;
+     - a few delivery drones gliding;
+     - a tree with a gently moving swing ("do them anyway", from the owner's post on the child in you);
+     - fireflies and moonlight on the lake at night;
+     - soft colours, slow repeating motion, nothing burns.
+   - **Chaos side, north (the back, beyond the garden):**
+     - a distant robot war: 3–4 giant mechs walking very slowly, and one fallen mech, wrecked and burning;
+     - **fiery:** flickering fire columns, burning patches along the horizon, rising embers, an orange glow band, the undersides of the clouds lit orange at golden hour and night, and one or two city rooftops quietly burning;
+     - smoke columns leaning in the wind;
+     - soft flashes, slow orange tracer arcs, now and then a missile trail;
+     - searchlights sweeping at night;
+     - busy drone swarms with blinking lights.
+   - **Where they meet:**
+     - the garden room: a peaceful garden with the war beyond it;
+     - the rooftop: turn around and the world changes.
+     - The back windows of the living room, workroom, landing and studio see the chaos; the front windows see the calm.
+   - **Calm and chaotic at once:**
+     - small things happen often, nothing big happens at once: at most 2–3 chaos events at a time, with random gaps of 3–12 s;
+     - everything far away and silent;
+     - the chaos never comes closer: drones turn back at the garden's edge, and fire stays on the horizon.
+   - **Both sides keep moving in every light setting, day and night:**
+     - morning: smoke, haze and dark drone specks;
+     - golden hour: silhouettes against orange, and fire starts to show;
+     - night: fire glow, tracers, searchlights and blinking lights on the chaos side; fireflies and moonlight on the calm side.
+   - **Depth:** layered vista (near garden → middle city → far horizon → sky), with haze in the horizon colour (three.js `Fog`, tuned per preset), so far layers fade and feel quiet.
+   - **Reduced motion:** both sides hold still, with no flashes.
+
+2c. **The inner citadel: stoicism woven into the house.** The owner writes about stoicism (posts on anger and anxiety "the stoic way", drawing on *Breakfast with Seneca*), purpose, and the child in you. The house is the stoic "inner citadel": the world outside can be at war, and what happens inside is yours. It's shown, never preached:
+   - **Up to you / not up to you** (Epictetus, *Enchiridion* 1): small brass plates under the windows, "Up to you." on the calm side and "Not up to you." on the chaos side.
+   - **View from above** (Marcus Aurelius): a brass telescope on the rooftop. Tap it and it slowly turns between the two sides.
+   - **Memento mori:** an hourglass on the hall console that turns over every few minutes. Stoic books on the reading-nook shelf (*Meditations*, *Letters from a Stoic*, *Enchiridion*, *Breakfast with Seneca*) open the owner's stoic posts.
+
+2d. **Stoic reminders around the house.** Each one is written onto the room itself (a plate, the mirror, a pinned note, chalk). Tapping it opens a card with the line, the author and the work, plus a link to the owner's related post where one exists.
+   - **Lines and places** (exact wording checked against the public-domain translation during the build):
+     - **Front door lintel:** "Look within. Within is the fountain of good." Marcus Aurelius, *Meditations* 7.59.
+     - **Hall mirror:** "First say to yourself what you would be; and then do what you have to do." Epictetus, *Discourses* 3.23.
+     - **Hall hourglass:** "Nothing … is ours, except time." Seneca, *Letters* 1.
+     - **Window plates:** "Up to you." / "Not up to you." The card reads: "Of things some are in our power, and others are not." Epictetus, *Enchiridion* 1.
+     - **Living room, by the meetup photo:** "Men exist for the sake of one another." Marcus Aurelius, *Meditations* 8.59. Links the meetup posts.
+     - **Workroom monitor note:** "Hold every hour in your grasp." Seneca, *Letters* 1.
+     - **Reading-nook book card:** "Men are disturbed not by the things which happen, but by the opinions about the things." Epictetus, *Enchiridion* 5. Links the anger post.
+     - **Studio acoustic panel, in chalk:** "The universe is transformation: life is opinion." Marcus Aurelius, *Meditations* 4.3.
+     - **Rooftop phone sticker:** "The soul is dyed by the thoughts." Marcus Aurelius, *Meditations* 5.16. Links the social media anxiety post.
+     - **Rooftop telescope:** the "look down from above" passage, Marcus Aurelius, *Meditations* 9.30 (shortened with an ellipsis).
+     - **Garden-room plate facing the war:** "We suffer more often in imagination than in reality." Seneca, *Letters* 13. Links the anxiety post.
+     - **Studio door:** "Since it is possible that thou mayest depart from life this very moment, regulate every act and thought accordingly." Marcus Aurelius, *Meditations* 2.11.
+   - **Translations:** George Long (Marcus Aurelius 1862, Epictetus 1877) and Richard M. Gummere (Seneca, 1917). Only these public-domain texts. If a line doesn't match its source word for word, use the source's wording.
+   - **Small type:** found, not pushed.
+   - **Reminder for today:** the first time a visitor arrives each local day, the hint at the top of the house shows one of these lines for about 6 s and then fades. The line is picked from the date, so everyone sees the same one that day. The day is remembered in `localStorage["house-reminder-day"]`. With reduced motion it shows without the fade.
 
 3. **Light button.**
    - A sun/moon button in the bottom bar, next to the speaker.
@@ -80,6 +126,8 @@ Room identities, as a starting point for the builder:
 
 - No real-time shadows.
 - No sound from the outside world, and no fighting that comes near the house.
+- Nothing graphic: no people hurt, no blood. The war is machines, fire and smoke far away.
+- No quotes from modern copyrighted translations, and no invented quotes.
 - No new content, pages or routes.
 - No change to the page cards or to what any hotspot links to.
 

@@ -221,40 +221,74 @@
 - [ ] **Step 4:** `npx vitest run` passes. In the browser, from the porch, all three presets (set from the console through the House instance, or temporarily from the URL `?light=`) show a different sky and skyline.
 - [ ] **Step 5:** Commit: `feat: outside light that follows the time of day`.
 
-### Task 4b: Life outside: drones and a distant robot war
+### Task 4b: The calm side (south)
 
 **Files:**
-- Create: `src/site/house/rooms/life.ts`, `src/site/house/life.test.ts`
-- Modify: `rooms/outside.ts` (add the life group), `House.ts` (call its `update(t, dt)` every frame; skip it when the tab is hidden)
+- Create: `src/site/house/life.ts` (pure motion helpers), `src/site/house/life.test.ts`, `src/site/house/rooms/calm.ts`
+- Modify: `rooms/outside.ts` (add the calm group south of the house), `House.ts` (call `update(t, dt)` every frame for outside groups; skip it when the tab is hidden)
 
 **Interfaces:**
 - Consumes: `Preset` and `PresetName` (Task 4).
 - Produces:
-  - `buildLife(reduced: boolean): { group: THREE.Group; update(t: number, dt: number): void; onPreset(p: Preset, name: PresetName): void }`
-  - pure helpers in `life.ts`:
-    - `droneAt(seed: number, t: number): V3`: position on a smooth looping path
-    - `flashAt(seed: number, t: number): number`: flash strength 0..1
+  - `type Side = { group: THREE.Group; update(t: number, dt: number): void; onPreset(p: Preset, name: PresetName): void }`
+  - `buildCalm(reduced: boolean): Side`
+  - in `life.ts`:
+    - `loopPath(seed: number, t: number, centre: V3, radius: [number, number], height: [number, number], speed: number): V3` (smooth looping path)
+    - `pulse(seed: number, t: number, every: [number, number], length: number): number` (0..1, a soft bump at random gaps)
 
 - [ ] **Step 1: Failing tests** (`life.test.ts`):
-  - `drones stay away from the house`: for 40 seeds × 200 times over 0–600 s, `droneAt` keeps `hypot(x, z) ≥ 14` and `12 ≤ y ≤ 45`.
-  - `drone paths loop smoothly`: `droneAt(seed, t)` and `droneAt(seed, t + 0.016)` are within 0.2 m.
-  - `flashes are rare and soft`: `flashAt` is above 0.5 less than 3% of the time over 0–600 s at 0.05 s steps, and is never above 1.
+  - `loopPath stays in its band`: for 40 seeds and 600 s at 0.5 s steps, the distance from `centre` is inside `radius`, and `y` is inside `height`.
+  - `loopPath is smooth`: two calls 0.016 s apart are within 0.2 m.
+  - `pulse gaps`: with `every [3, 12]` and `length 1.5`, the share of time above 0.5 is between 4% and 25%, and it is never above 1.
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
-- [ ] **Step 3:** Implement.
-  - **Drones:** one `InstancedMesh` of 36 low-poly drones (a body box and 4 rotor discs, merged geometry, dark material). Paths are 3 loose flocks: each drone follows a sum of 2 sine loops around a flock centre that circles the house at radius 18–35 m, 0.02–0.05 rad/s. One blinking light per drone is a second `InstancedMesh` of tiny emissive spheres, blinking about once every 1.2 s with an offset per drone.
-  - **Mechs:** 4 silhouette mechs (boxes and cylinders, a `MeshBasicMaterial` close to the horizon colour), at radius 55–70 m, 18–30 m tall, beyond the skyline gaps. A walk cycle sways the body ±0.4 m, and they walk at 0.15 m/s along an arc.
-  - **Tracers:** 6 pooled thin additive line segments that arc between mechs over 2–3 s.
-  - **Flashes:** 4 pooled additive sprites at mech positions, with strength from `flashAt`.
-  - **Smoke:** 5 tall soft sprite columns, drifting and slowly fading.
-  - **Lights:** no lights; emissive and additive only.
-  - **`onPreset`:**
-    - morning: drone lights at 0.3, tracers at 0.2, flashes at 0.2, smoke at 0.6;
-    - golden: 0.7, 0.6, 0.6, 0.5;
-    - night: 1, 1, 1, 0.3.
-    - Mech colour follows `skyHorizon`, darkened 60%.
-  - **Reduced motion:** a static arrangement, no flashes or tracers.
-- [ ] **Step 4:** Tests pass. Screenshots from the porch and a north window in all presets: calm, far away, readable as drones and mechs. Frame time on the 390×844 emulation is no worse than +1 ms against Task 4.
-- [ ] **Step 5:** Commit: `feat: drones and a distant robot war outside`.
+- [ ] **Step 3:** Build `calm.ts`, all south of z = 12:
+  - rolling hills: 3 layered low-poly ridges, hazier with distance;
+  - a lake plane: a `MeshStandardMaterial` with low roughness reflecting the scene environment, with slow ripples via normal-map offset;
+  - 2 flocks of 9 birds each: `InstancedMesh` V-shapes, `loopPath` at radius 25–60 m, slow wing flap;
+  - 3 wind turbines, rotors turning at about 0.3 rad/s;
+  - 4 delivery drones gliding slowly along `loopPath` at y 15–25;
+  - a tree with a swing, 9 m in front of the porch, off the walk path, swinging ±8° over 4 s;
+  - 60 fireflies (`Points`) near the hedge and lake; strength 0 in morning, 0.4 at golden hour, 1 at night;
+  - moonlight shimmer on the lake at night (an additive strip).
+- [ ] **Step 4:** Tests pass. From the porch and the front windows, the calm side reads well in all three presets, desktop and phone.
+- [ ] **Step 5:** Commit: `feat: the calm side outside the front`.
+
+### Task 4c: The chaos side (north), with fire
+
+**Files:**
+- Create: `src/site/house/rooms/chaos.ts`
+- Modify: `life.test.ts`, `rooms/outside.ts`
+
+**Interfaces:**
+- Consumes: `loopPath`, `pulse`, `Side` (Task 4b); `Preset` (Task 4).
+- Produces: `buildChaos(reduced: boolean): Side`, and in `life.ts`: `scheduler(seed: number, max: number, gap: [number, number]): (t: number) => number[]` (the ids of the events active at `t`).
+
+- [ ] **Step 1: Failing tests:**
+  - `scheduler keeps it calm`: with `max 3`, the active count is never above 3 over 0–900 s at 0.1 s steps, and at least 1 event starts in any 15 s window.
+  - `drones never cross the garden edge`: chaos drones from `loopPath` keep `z ≤ -12` (north of the garden) and `hypot(x, z) ≥ 14`, for all seeds and times tested.
+- [ ] **Step 2:** Run the tests. Expected: FAIL.
+- [ ] **Step 3:** Build `chaos.ts`, all north of z = −16:
+  - **Mechs:** 4 silhouettes walking at 0.15 m/s on arcs at radius 55–75 m, 18–30 m tall, with a body sway. Plus 1 fallen mech, lying down and burning.
+  - **Fire:**
+    - 8 fire columns: sprites with a flickering canvas flame texture, UV scroll and scale jitter, colours `#ff6a1a` → `#ffd27a`;
+    - an orange horizon glow band;
+    - 200 rising embers (`Points`);
+    - 2 rooftop fires in the city ring.
+  - **Smoke:** 6 columns of soft sprites, leaning with a slow wind, darker by day.
+  - **Events** (pooled, through `scheduler(…, 3, [3, 12])`): soft flashes, orange tracer arcs, an occasional missile trail curve.
+  - **Searchlights:** 2 additive cone beams sweeping slowly; night only.
+  - **Drones:** 24 swarming drones (`InstancedMesh`) with blinking lights.
+  - **Clouds:** a cloud layer with undersides tinted by the fire glow (strength 0 morning, 0.5 golden, 1 night).
+  - **`onPreset` levels** (fire glow / tracers / flashes / smoke / searchlights):
+    - morning: 0.3 / 0.2 / 0.2 / 0.8 / 0;
+    - golden: 0.7 / 0.6 / 0.6 / 0.6 / 0.3;
+    - night: 1 / 1 / 1 / 0.4 / 1.
+  - Mech colour follows `skyHorizon`, darkened 60%.
+  - **Fog:** `scene.fog = new THREE.Fog(skyHorizon, 30, 140)`, updated per preset. Interior distances stay under 30 m, so rooms are unaffected.
+  - **Reduced motion:** a static arrangement, no flashes, tracers or missiles.
+  - **Cost:** no lights; emissive and additive only.
+- [ ] **Step 4:** Tests pass. Screenshots from the garden room, a back window and the rooftop in all presets: dramatic but calm, nothing graphic, fire reads. Frame time on the 390×844 emulation is no worse than +1.5 ms against Task 4b.
+- [ ] **Step 5:** Commit: `feat: the chaos side, with a distant burning war`.
 
 ### Task 5: Light button
 
@@ -408,6 +442,41 @@
   - Outside, beyond the north glass: trees and a low hedge.
 - [ ] **Step 2:** Screenshot of the `contact` stop in all presets. Every contact card still opens its link.
 - [ ] **Step 3:** Commit: `feat: say hi in a glass garden room`.
+
+### Task 12b: The inner citadel and stoic reminders
+
+**Files:**
+- Create: `src/site/stoic.ts`, `src/site/stoic.test.ts`
+- Modify: `rooms/*.ts` (place each reminder and object), `pages.tsx` (the reminder-for-today in the hint)
+
+**Interfaces:**
+- Produces:
+  - `type Reminder = { id: string; text: string; author: "Marcus Aurelius" | "Epictetus" | "Seneca"; work: string; translator: "George Long" | "Richard M. Gummere"; place: string; card?: string; href?: string }`
+  - `REMINDERS: Reminder[]`
+  - `reminderFor(date: Date): Reminder` (the same for every visitor on a given local day)
+  - `shouldShowToday(stored: string | null, date: Date): boolean`
+
+- [ ] **Step 1: Verify every line word for word** against the public-domain sources:
+  - Long's *Meditations* (Project Gutenberg #2680);
+  - Long's *Discourses* and *Enchiridion* (Gutenberg #10661);
+  - Gummere's Seneca, *Moral Letters* (Wikisource "Moral letters to Lucilius").
+
+  Fetch each passage, then put the exact wording into `REMINDERS`. An ellipsis is allowed only for a cut. Keep a scratch note mapping each id to the passage it came from.
+- [ ] **Step 2: Failing tests** (`stoic.test.ts`):
+  - every reminder has non-empty `text`, `author`, `work`, `translator` and `place`;
+  - ids are unique;
+  - `reminderFor(new Date(2026, 11, 3, 9))` equals `reminderFor(new Date(2026, 11, 3, 23))`;
+  - over 30 consecutive days at least 8 different reminders show;
+  - `shouldShowToday(null, d)` is true, `shouldShowToday("2026-12-03", new Date(2026, 11, 3))` is false, and it is true for the next day;
+  - `href` values are only the owner's blog or LinkedIn links already in `content.ts`.
+- [ ] **Step 3:** Run the tests. Expected: FAIL. Then implement them.
+- [ ] **Step 4: Place everything** as the spec's 2c and 2d list:
+  - window plates (`"Up to you."` / `"Not up to you."`), the hourglass (it turns over every 4 minutes, a 1.5 s flip), the telescope (tap: slowly turns 180° between the sides over 6 s and back), the stoic book spines, and each reminder on its surface;
+  - every one is a `hot(...)` with label = the line, blurb = `author, work`, and `href` when set;
+  - plates and chalk are canvas text at legible size: at least 0.04 m cap height.
+- [ ] **Step 5: Reminder for today:** on arrival, if `shouldShowToday`, the hint shows `"<text>" — <author>` for 6 s, then the usual hint returns, and today's local date is saved. With reduced motion it shows without the fade.
+- [ ] **Step 6:** Tests pass. Tap every reminder in the browser and check that its card opens. Screenshots of the hall, the rooftop telescope and the garden-room plate.
+- [ ] **Step 7:** Commit: `feat: the inner citadel and stoic reminders`.
 
 ### Task 13: Lights, performance and final pass
 
