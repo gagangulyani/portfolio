@@ -50,3 +50,19 @@ export function mergeStatic(
     list.forEach((m) => m.removeFromParent());
   });
 }
+
+/**
+ * Put each small prop of a room (a direct child whose whole bounds fit in `maxRadius`) on `layer`, all of it,
+ * so a prop is drawn or not as one piece. Doorways are left alone: they belong to the hall, which is always drawn.
+ */
+export function detailLayer(room: THREE.Object3D, layer: number, maxRadius: number) {
+  room.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const sphere = new THREE.Sphere();
+  room.children.forEach((c) => {
+    if (c.userData.doorway) return;
+    box.setFromObject(c);
+    if (box.isEmpty() || box.getBoundingSphere(sphere).radius >= maxRadius) return;
+    c.traverse((o) => o.layers.set(layer));
+  });
+}

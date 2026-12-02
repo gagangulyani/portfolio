@@ -662,12 +662,16 @@ export function windowUnit(width: number, height: number, frame: THREE.Material 
 export function archTrim(width: number, height: number, mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
   const t = 0.09;
+  // the inside edge stands 1.5 cm proud of the wall's own reveal, so the two faces never fight for a pixel
+  const outer = width;
+  width -= 0.03;
+  height -= 0.015;
   const r = Math.min(0.55, width / 2);
   const s = new THREE.Shape();
-  s.moveTo(-width / 2 - t, 0);
-  s.lineTo(-width / 2 - t, height + t);
-  s.lineTo(width / 2 + t, height + t);
-  s.lineTo(width / 2 + t, 0);
+  s.moveTo(-outer / 2 - t, 0);
+  s.lineTo(-outer / 2 - t, height + t);
+  s.lineTo(outer / 2 + t, height + t);
+  s.lineTo(outer / 2 + t, 0);
   s.lineTo(width / 2, 0);
   s.lineTo(width / 2, height - r);
   s.ellipse(-width / 2, 0, width / 2, r, 0, Math.PI, false, 0);

@@ -10,7 +10,7 @@ import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
 import { buildChaos } from "./rooms/chaos";
-import { mergeStatic } from "./bake";
+import { detailLayer, mergeStatic } from "./bake";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -27,7 +27,7 @@ type Callbacks = {
 
 /** Seconds the tour waits at each stop. */
 const DWELL = 7;
-/** Props smaller than this radius (m) are drawn only in their own room. */
+/** Props (whole ones) smaller than this radius (m) are drawn only in their own room. */
 const DETAIL = 0.45;
 export type View = { pos: V3; yaw: number; pitch: number; room: RoomId };
 
@@ -136,17 +136,7 @@ export class House {
     this.rooms = buildHouse(ctx);
     // Small props (books, cups, plates, bulbs) go on their room's own layer, drawn only while you are in that
     // room. Through an arch they are a few pixels; on a phone they are most of the draw calls.
-    const v = new THREE.Vector3();
-    this.rooms.forEach((r, i) => {
-      r.group.updateMatrixWorld(true);
-      r.group.traverse((o) => {
-        if (!(o as THREE.Mesh).isMesh) return;
-        const m = o as THREE.Mesh;
-        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-        o.getWorldScale(v);
-        if (m.geometry.boundingSphere!.radius * Math.max(v.x, v.y, v.z) < DETAIL) o.layers.set(1 + i);
-      });
-    });
+    this.rooms.forEach((r, i) => detailLayer(r.group, 1 + i, DETAIL));
     ctx.windows.forEach((w) => this.daylight.addWindow(w));
     this.rooms.forEach((room) => room.onPreset && this.daylight.onChange((p) => room.onPreset!(p)));
     if (ctx.live) this.mountLive(ctx.live);
