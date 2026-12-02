@@ -573,7 +573,9 @@ export class House {
     this.css.setSize(w, h);
     const a = w / h;
     this.camera.aspect = a;
-    this.camera.fov = a < 0.8 ? 78 : a < 1.2 ? 68 : 58;
+    // tall phone screens: widen the view so at least ~50° shows side to side (walls, not just a slice)
+    const tallFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(25)) / a)), 78, 92);
+    this.camera.fov = a < 0.8 ? tallFov : a < 1.2 ? 68 : 58;
     this.camera.updateProjectionMatrix();
     this.render(0);
   }

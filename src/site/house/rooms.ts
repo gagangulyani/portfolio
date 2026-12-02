@@ -43,7 +43,7 @@ export const spots: Spot[] = [
   { id: "studio-gigs", room: "studio", pos: [-5.75, UP + EYE, -1.4], yaw: deg(180), pitch: deg(1), title: "Front row", caption: "Lollapalooza, Linkin Park, Tiësto, Zedd, Armin, Flowdan. I go to every gig I can.", page: "/studio" },
   { id: "mosh", room: "mosh", pos: [3.5, UP + EYE, 2.0], yaw: deg(-38), pitch: deg(2), title: "The pit", caption: "MoshGrid: find your friends in the crowd, even when the network dies.", href: links.moshgrid, cta: "Open MoshGrid" },
   { id: "mosh-phones", room: "mosh", pos: [5.75, UP + 1.5, -0.6], yaw: 0, pitch: deg(4), title: "MoshGrid, up close", caption: "Real screens from the app: find a friend, chat with your crew, call for help.", href: links.moshgrid, cta: "Open MoshGrid" },
-  { id: "contact", room: "contact", pos: [0, EYE, -5.7], yaw: 0, pitch: deg(2), title: "Say hi", caption: "Write to me about product, side projects, meetups, or which gig you’re going to next. Or book a call.", href: links.email, cta: "Email me" },
+  { id: "contact", room: "contact", pos: [0, EYE, -5.3], yaw: 0, pitch: deg(2), title: "Say hi", caption: "Write to me about product, side projects, meetups, or which gig you’re going to next. Or book a call.", href: links.email, cta: "Email me" },
 ];
 
 export const entry: V3 = [0, EYE, 7.2];
@@ -912,8 +912,8 @@ function contact(ctx: Ctx): Room {
   cards.forEach(([title, sub, bg, fg, action], i) => {
     const c = i % 3;
     const r = Math.floor(i / 3);
-    const w = 1.15;
-    const h = 0.7;
+    const w = 1.05;
+    const h = 0.66;
     const card = sign(
       [
         { text: title, font: "400 150px Gloock, Georgia, serif", color: fg, y: 0.4 },
@@ -921,7 +921,7 @@ function contact(ctx: Ctx): Room {
       ],
       w, h, bg,
     );
-    card.position.set((c - 1) * 1.4, 1.75 - r * 0.88, -8.92);
+    card.position.set((c - 1) * 1.22, 1.75 - r * 0.84, -8.92);
     card.rotation.z = [0.02, -0.015, 0.01, -0.02, 0.015, -0.01][i];
     g.add(card);
     // a brass pin on each card
