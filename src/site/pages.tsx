@@ -70,6 +70,8 @@ export function Home() {
   const [touring, setTouring] = useState(false);
   const [map, setMap] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // how-to hint, until the visitor first touches the house
+  const [hint, setHint] = useState(true);
   const bar = useRef<HTMLElement>(null);
 
   // while touring, the card's bar shows how long until the next stop (read straight from the house, no re-renders)
@@ -115,7 +117,7 @@ export function Home() {
 
   return (
     <>
-      <section className="house">
+      <section className="house" onPointerDown={() => setHint(false)}>
         <Suspense fallback={null}>
           <HouseCanvas className="house-canvas" api={api} callbacks={callbacks} start={start} />
         </Suspense>
@@ -126,15 +128,18 @@ export function Home() {
           </div>
         )}
 
-        <div className="house-id">
-          <h1>Gagan Deep Singh</h1>
-          <p>Product engineer at Shuru. Indie hacker building MoshGrid. I host meetups in Delhi NCR and go to every gig I can.</p>
-          <p className="house-hint house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</p>
-          <p className="house-hint house-hint-touch">Drag to look around. Tap the floor or a door sign to walk there, or use the stick.</p>
-        </div>
+        {/* the header already shows the name; the h1 is for screen readers and search */}
+        <h1 className="sr-only">Gagan Deep Singh, product engineer and indie hacker</h1>
+        {hint && (
+          <p className="house-hint" role="note">
+            <span className="house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</span>
+            <span className="house-hint-touch">Drag to look around. Tap the floor or a door sign, or use the stick.</span>
+          </p>
+        )}
 
-        {card && (
+        {card && !map && (
           <div className="house-card" aria-live="polite">
+            <button type="button" className="house-card-close" aria-label="Close" onClick={() => setCard(null)}>×</button>
             <h2>{card.title}</h2>
             {card.text && <p>{card.text}</p>}
             {card.href && <a className="btn btn-brass" href={card.href} {...ext}>{card.cta}</a>}
@@ -174,7 +179,7 @@ export function Home() {
           </div>
         )}
 
-        {!map && <Stick api={api} />}
+        {!map && !card && <Stick api={api} />}
 
         <div className="house-bar">
           <button type="button" className="btn btn-brass" aria-label={touring ? "Pause the tour" : "Take the tour"} onClick={() => (touring ? api.current?.stopTour() : api.current?.startTour())}>

@@ -111,17 +111,13 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .house-canvas canvas { display: block; width: 100%; height: 100%; outline: none; }
 
 /* solid card, so the name reads over any lamp or window behind it */
-.house-id {
-  position: absolute; z-index: 2; left: 1rem; right: 1rem; top: 4.5rem;
-  padding: 1rem 1.15rem 1.05rem; border-radius: 12px;
-  background: rgba(20,18,16,.86); border: 1px solid var(--line);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.house-hint {
+  position: absolute; z-index: 2; left: 50%; top: 4.6rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem);
+  margin: 0; padding: .5rem .9rem; border-radius: 999px; font-size: .85rem; line-height: 1.35; text-align: center;
+  background: rgba(20,18,16,.78); color: var(--paper-dim); border: 1px solid var(--line); pointer-events: none;
 }
-.house-id h1 { font-size: clamp(1.9rem, 6vw, 3rem); line-height: 1; margin: 0 0 .5rem; }
-.house-id p { margin: 0; font-size: .98rem; line-height: 1.5; max-width: 30rem; }
-.house-id .house-hint { margin-top: .6rem; font-size: .85rem; color: var(--paper-dim); }
-@media (max-width: 759px) { .house-id p:not(.house-hint) { display: none; } }
-@media (min-width: 760px) { .house-id { left: 2rem; right: auto; top: 5.25rem; max-width: 27rem; padding: 1.25rem 1.4rem; } }
+@media (min-width: 760px) { .house-hint { top: 5.25rem; } }
 
 .house-card {
   position: absolute; z-index: 2; left: 1rem; right: 1rem; bottom: 5.5rem;
@@ -129,6 +125,23 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   box-shadow: 0 18px 50px rgba(0,0,0,.45);
 }
 .house-card h2 { font-size: 1.6rem; line-height: 1.05; margin: 0 0 .35rem; }
+.house-card h2 { padding-right: 2rem; }
+.house-card-close {
+  position: absolute; top: .4rem; right: .4rem; width: 2.4rem; height: 2.4rem; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink); font-size: 1.5rem; line-height: 1; cursor: pointer;
+}
+.house-card-close:hover { background: rgba(26,20,14,.08); }
+/* phones: a compact card so the room stays in view */
+@media (max-width: 759px) {
+  .house-card { left: .75rem; right: .75rem; bottom: 4.6rem; padding: .75rem .9rem .85rem; }
+  .house-card h2 { font-size: 1.25rem; }
+  .house-card p { font-size: .9rem; line-height: 1.4; margin-bottom: .6rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .house-card .btn { min-height: 2.3rem; }
+  .house-card h2 + .btn { margin-top: .25rem; }
+  .tour-next { margin-top: .6rem; }
+  .house-map { left: .75rem; right: .75rem; padding: .8rem; gap: .7rem; }
+  .plan-room { min-height: 2.7rem; font-size: .85rem; }
+}
 .house-card p { margin: 0 0 .85rem; font-size: .98rem; line-height: 1.5; color: #3d352c; }
 .house-card p:last-child { margin-bottom: 0; }
 .house-card .btn { min-height: 2.5rem; }
@@ -166,7 +179,7 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 /* touch screens: a stick to walk with (drag up to go, sideways to turn) */
 @media (hover: none) and (pointer: coarse) {
   .house-hint-keys { display: none; }
-  .house-hint-touch { display: block; }
+  .house-hint-touch { display: inline; }
   .house-stick {
     display: block; position: absolute; z-index: 3; right: 1.25rem; bottom: 5.25rem;
     width: 6.5rem; height: 6.5rem; border-radius: 50%; touch-action: none;
@@ -178,10 +191,8 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
     border-radius: 50%; background: var(--paper); opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.4); pointer-events: none;
   }
 }
-/* phones: the card sits above the stick */
-@media (hover: none) and (pointer: coarse) and (max-width: 759px) { .house-card { bottom: 12.5rem; } }
-/* wider touch screens: card on the right, stick bottom-right under the bar's row height */
-@media (hover: none) and (pointer: coarse) and (min-width: 760px) { .house-stick { right: 2rem; bottom: 1.5rem; } .house-card { right: 10.5rem; } }
+/* wider touch screens: stick bottom-right */
+@media (hover: none) and (pointer: coarse) and (min-width: 760px) { .house-stick { right: 2rem; bottom: 1.5rem; } }
 
 .house-map {
   position: absolute; z-index: 4; left: 1rem; right: 1rem; bottom: 4.6rem;
