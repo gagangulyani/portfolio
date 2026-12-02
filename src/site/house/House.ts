@@ -10,6 +10,7 @@ import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
 import { buildStorm } from "./rooms/storm";
+import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
@@ -68,6 +69,7 @@ export class House {
   /** Resolves once every material is compiled and the ground floor's photos are up (or after 6 s at most). */
   ready: Promise<void>;
   private isReady = false;
+  private rays: ReturnType<typeof buildRays>;
   private running = false;
   private visible = true;
   private onScreen = true;
@@ -138,6 +140,11 @@ export class House {
     const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
     ctx.windows.forEach((w) => this.daylight.addWindow(w));
+    // sun rays through the same windows, aimed at the same floor patches
+    const rays = buildRays(ctx.windows, this.reduce);
+    this.scene.add(rays.group);
+    this.daylight.onChange((p) => rays.onPreset(p));
+    this.rays = rays;
     this.rooms.forEach((room) => room.onPreset && this.daylight.onChange((p) => room.onPreset!(p)));
     if (ctx.live) this.mountLive(ctx.live);
     // A fixed pool of lights, moved to wherever you are. Keeping the count constant avoids shader recompiles,
@@ -787,6 +794,7 @@ export class House {
     this.rooms.forEach((r) => r.update?.(t, dt, beat));
     this.daylight.update(dt);
     this.sides.forEach((side) => side.update(t, dt));
+    this.rays.update(t);
     const lamps = this.daylight.current.lamps;
     this.pool.forEach((pl) => (pl.intensity = (pl.userData.base ?? 0) * lamps));
 
