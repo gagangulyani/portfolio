@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { photoOwner, photoPlane, photos, tickPhotos, type Lazy } from "./kit";
-import type * as THREE from "three";
+import * as THREE from "three";
 
 /** A fake Image whose decode() resolves, and a fake canvas, so photoPlane runs in node. */
 function stubBrowser(made: { crossOrigin: string | null }[] = []) {
@@ -76,5 +76,18 @@ describe("photoPlane", () => {
     await lazy[0].load();
     expect(uploads).toHaveLength(0);
     expect(((m.material as THREE.MeshStandardMaterial).map?.image as { width: number }).width).toBe(1); // still the placeholder
+  });
+});
+
+describe("shell surfaces", () => {
+  it("tiles a wall's texture in metres: a 6 m wall shows 6 UV units along it", async () => {
+    const { shell } = await import("./kit");
+    const mat = new THREE.MeshStandardMaterial();
+    const g = shell({ x0: 0, x1: 6, z0: 0, z1: 4, y0: 0, h: 3, wall: mat, floor: mat, walls: ["s"] });
+    const box = (c: THREE.Object3D) => (c as THREE.Mesh).geometry as THREE.BoxGeometry;
+    const wall = g.children.find((c) => box(c).parameters?.width === 6 && box(c).parameters.height === 3) as THREE.Mesh;
+    const uv = wall.geometry.getAttribute("uv");
+    const us = [16, 17, 18, 19].map((i) => uv.getX(i)); // the +z face
+    expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(6);
   });
 });

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { palette, roundRect, walnutTexture, floorTexture } from "../three/textures";
+import { palette, roundRect, walnutTexture } from "../three/textures";
+import { surface, uvMetres } from "./assets";
 import { fitSize, photoFade } from "./view";
 
 // Small building kit for the house: boxes, rooms with door openings, doors, frames, signs, furniture.
@@ -296,9 +297,9 @@ export function shell(opts: {
   const D = z1 - z0;
   if (opts.floor !== null) {
     const fm = opts.floor ?? floorMat(W, D);
-    box(W, 0.1, D, fm, [(x0 + x1) / 2, y0 - 0.05, (z0 + z1) / 2], g);
+    uvMetres(box(W, 0.1, D, fm, [(x0 + x1) / 2, y0 - 0.05, (z0 + z1) / 2], g).geometry);
   }
-  if (opts.ceiling) box(W, 0.1, D, opts.ceiling, [(x0 + x1) / 2, y0 + h + 0.05, (z0 + z1) / 2], g);
+  if (opts.ceiling) uvMetres(box(W, 0.1, D, opts.ceiling, [(x0 + x1) / 2, y0 + h + 0.05, (z0 + z1) / 2], g).geometry);
 
   const sides: { wall: Door["wall"]; from: number; to: number; fixed: number; alongX: boolean; inward: number }[] = [
     { wall: "n", from: x0, to: x1, fixed: z0, alongX: true, inward: 1 },
@@ -316,6 +317,9 @@ export function shell(opts: {
       const m = s.alongX
         ? box(len, yt - yb, t, opts.wall, [mid, y0 + (yb + yt) / 2, off], g)
         : box(t, yt - yb, len, opts.wall, [off, y0 + (yb + yt) / 2, mid], g);
+      // UVs in metres, offset by the segment's place on the wall and its height, so the texture runs on unbroken
+      // across the pieces cut around doors and windows
+      uvMetres(m.geometry, s.alongX ? a : -b, y0 + yb);
       return m;
     };
     // doors may overlap along the wall at different heights (upper and lower floor), so cut per column
@@ -346,17 +350,9 @@ export function shell(opts: {
   return g;
 }
 
-const floorCache = new Map<string, THREE.Texture>();
-export function floorMat(w: number, d: number) {
-  let t = floorCache.get("planks");
-  if (!t) {
-    t = floorTexture();
-    floorCache.set("planks", t);
-  }
-  const tex = t.clone();
-  tex.needsUpdate = true;
-  tex.repeat.set(w / 4, d / 4);
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+/** The default floor: real oak planks, each texture copy covering 2 m (UVs are in metres). */
+export function floorMat(_w?: number, _d?: number) {
+  return surface("oak", { color: "#9a7a62", tile: 2, roughness: 0.8 });
 }
 
 /** A hinged door leaf with a brass handle. Returns the pivot to rotate (0 = closed). */

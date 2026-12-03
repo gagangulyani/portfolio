@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../assets";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { gigs, links } from "../../content";
 import { M, box, canvasTex, contactShadow, cyl, neon, photoPlane, rbox, shell, type Lazy, type V3 } from "../kit";
@@ -6,25 +7,6 @@ import { EYE, ROOMS, UP } from "../plan";
 import { hot, onWall, addDoorUp, deg, type Ctx, type Room } from "./shared";
 
 /** Dark stage boards running east-west, one texture tile = 1.28 m. */
-function boardsMat(w: number, d: number) {
-  const tex = canvasTex(512, 512, (x) => {
-    const tones = ["#1b1714", "#211c17", "#17130f", "#1e1915", "#241e18", "#191512", "#1f1a16", "#15120f"];
-    for (let i = 0; i < 8; i++) {
-      x.fillStyle = tones[i];
-      x.fillRect(0, i * 64, 512, 64);
-      // faint grain and a butt joint in each board
-      x.fillStyle = "rgba(255,240,220,0.025)";
-      for (let k = 0; k < 6; k++) x.fillRect(0, i * 64 + 8 + k * 9, 512, 2);
-      x.fillStyle = "rgba(0,0,0,0.6)";
-      x.fillRect((i * 197) % 512, i * 64, 3, 64);
-      x.fillRect(0, i * 64, 512, 2);
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(w / 1.28, d / 1.28);
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 });
-}
-
 /** Friends who came early: where each stands (or sits), which way they face, how tall, how far they lean. */
 const FRIENDS = [
   { x: 5.0, z: 2.62, y: UP, face: Math.PI, h: 1.0, lean: 0.08 }, // leaning on the south rail, looking out
@@ -58,7 +40,7 @@ export function buildRooftop(ctx: Ctx): Room {
   const lazy: Lazy[] = [];
   const { x0, x1, z0, z1 } = ROOMS.mosh;
   // open to the sky: the west wall is the hall's, the others are a 1.1 m parapet with a brass rail
-  g.add(shell({ ...ROOMS.mosh, wall: M.std("#050505", 1), floor: boardsMat(x1 - x0, z1 - z0), walls: [] }));
+  g.add(shell({ ...ROOMS.mosh, wall: M.std("#050505", 1), floor: surface("deck", { color: "#6b5a4c", tile: 2.5, roughness: 0.9 }), walls: [] }));
   const parapet = M.std("#15161a", 0.9);
   g.add(shell({ ...ROOMS.mosh, h: 1.1, wall: parapet, floor: null, walls: ["n", "e", "s"] }));
   rbox(x1 - x0, 0.05, 0.1, 0.015, M.brass(), [(x0 + x1) / 2, UP + 1.12, z0 + 0.05], g);
@@ -332,7 +314,7 @@ export function buildRooftop(ctx: Ctx): Room {
   [[7.7, -2.5], [7.85, -0.6], [7.95, 0.9]].forEach(([x, z]) => box(0.09, 0.004, 0.12, M.std("#c8b48a", 0.8), [x, UP + 0.013, z], g)); // tape
   // plants along the parapet
   const pot = M.std("#7a4a34", 0.85);
-  const leaf = new THREE.MeshStandardMaterial({ color: "#3f6e3a", roughness: 0.9, flatShading: true });
+  const leaf = new THREE.MeshStandardMaterial({ color: "#3f6e3a", roughness: 0.9 });
   [[4.9, 2.6], [7.3, 2.6], [8.6, 0.55], [8.6, -3.45]].forEach(([x, z], i) => {
     cyl(0.17, 0.13, 0.32, pot, [x, UP + 0.16, z], g, 12);
     const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + (i % 2) * 0.06, 0), leaf);

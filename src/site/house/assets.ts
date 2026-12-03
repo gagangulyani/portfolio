@@ -164,8 +164,17 @@ export function houseAssets() {
 export const model = (name: string, opts?: ModelOpts) => houseAssets().model(name, opts);
 export const surface = (name: string, o?: SurfaceOpts) => houseAssets().surface(name, o);
 
-/** Rescale a BoxGeometry's UVs so one UV unit is one metre on every face (so a texture tiles at its real size). */
-export function uvMetres(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+/** Multiply a geometry's UVs (a plane's run 0..1): pass its size in metres to get UVs in metres. */
+export function uvTimes(geo: THREE.BufferGeometry, su: number, sv: number): THREE.BufferGeometry {
+  const uv = geo.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  uv.needsUpdate = true;
+  return geo;
+}
+
+/** Rescale a BoxGeometry's UVs so one UV unit is one metre on every face (so a texture tiles at its real size),
+ * shifted by (du, dv) metres so neighbouring pieces of one wall line up. */
+export function uvMetres(geo: THREE.BufferGeometry, du = 0, dv = 0): THREE.BufferGeometry {
   const p = (geo as THREE.BoxGeometry).parameters;
   if (!p || p.width === undefined) return geo;
   const { width: w, height: h, depth: d } = p;
@@ -174,7 +183,7 @@ export function uvMetres(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const uv = geo.getAttribute("uv");
   const per = uv.count / 6;
   for (let f = 0; f < 6; f++)
-    for (let i = f * per; i < (f + 1) * per; i++) uv.setXY(i, uv.getX(i) * size[f][0], uv.getY(i) * size[f][1]);
+    for (let i = f * per; i < (f + 1) * per; i++) uv.setXY(i, uv.getX(i) * size[f][0] + du, uv.getY(i) * size[f][1] + dv);
   uv.needsUpdate = true;
   return geo;
 }

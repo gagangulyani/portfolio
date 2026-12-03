@@ -63,7 +63,14 @@ async function texture(e) {
     await cached(src.url, raw);
     const out = join(OUT, "tex", `${e.name}_${short}.webp`);
     mkdirSync(dirname(out), { recursive: true });
-    await sharp(raw).resize(e.tex ?? 512, e.tex ?? 512).webp({ quality: short === "diff" ? 82 : 75 }).toFile(out);
+    let img = sharp(raw).resize(e.tex ?? 512, e.tex ?? 512);
+    // a surface that the house tints (plaster): rescale its colour so the average is near white, so the tint
+    // is the colour you see, with the photo's texture on top
+    if (short === "diff" && e.normalize) {
+      const { channels } = await sharp(raw).stats();
+      img = img.linear(channels.slice(0, 3).map((c) => 235 / c.mean), [0, 0, 0]);
+    }
+    await img.webp({ quality: short === "diff" ? 82 : 75 }).toFile(out);
     outs.push(out);
   }
   return outs;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { houseAssets } from "./assets";
+import { houseAssets, surface, uvTimes } from "./assets";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
@@ -194,7 +194,8 @@ export class House {
       }
     });
     // porch outside the front door
-    const porch = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: "#1b1714", roughness: 1 }));
+    // the porch: terracotta tiles, as on a North Indian verandah
+    const porch = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(6, 6), 6, 6), assets.scope("outside", () => surface("terracotta", { color: "#b59a8a", tile: 1.2, roughness: 0.9 })));
     porch.rotation.x = -Math.PI / 2;
     porch.position.set(0, -0.01, 6);
     this.scene.add(porch);

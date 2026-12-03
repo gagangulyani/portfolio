@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../assets";
 import { gigs, releases, studioClips } from "../../content";
 import { makeSpeaker } from "../../three/objects";
 import { M, box, canvasTex, chair, contactShadow, cyl, dawScreen, framed, neon, pianoKeys, plaque, rbox, shell, table, type Lazy } from "../kit";
@@ -40,7 +41,7 @@ function beamTex() {
 export function buildStudio(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
-  g.add(shell({ ...ROOMS.studio, wall: M.std("#0e1311", 0.95), ceiling: M.std("#090c0b"), doors: ROOMS.studio.openings }));
+  g.add(shell({ ...ROOMS.studio, wall: surface("plaster-in", { color: "#0e1311", tile: 2, roughness: 0.95 }), ceiling: surface("plaster-in", { color: "#090c0b", tile: 2 }), doors: ROOMS.studio.openings }));
   dressOpenings(g, ROOMS.studio, { frame: M.std("#0b0f0d", 0.6) });
 
   // ---- acoustic treatment: 0.6 x 1.2 felt panels, backlit, at the first reflection points

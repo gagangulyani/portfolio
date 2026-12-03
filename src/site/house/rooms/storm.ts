@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface, uvTimes } from "../assets";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Preset } from "../daylight";
 import { SWELLS, beamAngle, hash, lightning } from "../life";
@@ -139,14 +140,14 @@ function headland(mat: THREE.Material) {
 export function buildStorm(reduced: boolean, sky: { flash: number }): Side {
   const group = new THREE.Group();
   group.name = "storm";
-  const rock = new THREE.MeshStandardMaterial({ color: "#3b3833", roughness: 1, flatShading: true });
+  const rock = surface("rock", { color: "#c9c2b8", tile: 4 });
 
   // the clifftop the house stands on, out to either side of the lawn, and the cliff face down to the water
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(220, 28), new THREE.MeshStandardMaterial({ color: "#2c4528", roughness: 1 }));
+  const top = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(220, 28), 220, 28), surface("lawn", { color: "#a9c792", tile: 2.5 }));
   top.rotation.x = -Math.PI / 2;
   top.position.set(0, -0.04, -2);
   group.add(top);
-  const cliffGeo = new THREE.PlaneGeometry(220, 3.2, 110, 3);
+  const cliffGeo = uvTimes(new THREE.PlaneGeometry(220, 3.2, 110, 3), 220, 3.2);
   const cp = cliffGeo.attributes.position;
   for (let i = 0; i < cp.count; i++) cp.setZ(i, (hash(23, Math.round(cp.getX(i) * 2)) - 0.5) * 0.9 + (cp.getY(i) < 0 ? 0.5 : 0));
   cliffGeo.computeVertexNormals();

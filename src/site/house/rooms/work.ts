@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../assets";
 import { links, photoSrc, photos, projects } from "../../content";
 import { makeCredenza } from "../../three/objects";
 import { M, box, canvasTex, chair, contactShadow, cyl, framed, keyboard, monitor, photoPlane, plant, rbox, shell, sticker, table, tripodCamera, type Lazy, type V3 } from "../kit";
@@ -10,8 +11,8 @@ export function buildWork(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
   // a lighter cool slate, so daylight from the north windows reads on it
-  const slate = M.std("#3b4652", 0.95);
-  g.add(shell({ ...ROOMS.work, wall: slate, ceiling: M.std("#323b45"), skirting: M.walnut(), doors: ROOMS.work.openings }));
+  const slate = surface("plaster-in", { color: "#3b4652", tile: 2, roughness: 0.95 });
+  g.add(shell({ ...ROOMS.work, wall: slate, floor: surface("planks-dark", { color: "#b9a593", tile: 2, roughness: 0.85 }), ceiling: surface("plaster-in", { color: "#323b45", tile: 2 }), skirting: M.walnut(), doors: ROOMS.work.openings }));
   dressOpenings(g, ROOMS.work);
   for (const op of ROOMS.work.openings)
     if (op.kind === "window")

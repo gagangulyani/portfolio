@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../assets";
 import { links } from "../../content";
 import { M, box, canvasTex, contactShadow, cyl, neon, plant, rbox, shell, sign, type Lazy } from "../kit";
 import { EYE, ROOMS } from "../plan";
@@ -7,27 +8,6 @@ import { hot, addDoor, dressOpenings, type Ctx, type Room, type Action } from ".
 // ---------------- contact: say hi ----------------
 // The engawa: a glass room on the seam between the calm garden and the storm beyond it. Two chairs face the glass,
 // the view is the art, plants inside the glass pull the garden in, and the lamps stay low so the outside light rules.
-
-/** Pale stone tiles with soft grout, a little uneven in tone. */
-function stoneFloor(w: number, d: number) {
-  const tex = canvasTex(512, 512, (g) => {
-    const tones = ["#d8d2c4", "#d3ccbd", "#dcd6c9", "#d6cfc0"];
-    for (let i = 0; i < 2; i++)
-      for (let j = 0; j < 2; j++) {
-        g.fillStyle = tones[i * 2 + j];
-        g.fillRect(i * 256, j * 256, 256, 256);
-      }
-    g.strokeStyle = "rgba(120,110,95,0.45)";
-    g.lineWidth = 3;
-    for (const v of [0, 256, 512]) {
-      g.beginPath(); g.moveTo(v, 0); g.lineTo(v, 512); g.stroke();
-      g.beginPath(); g.moveTo(0, v); g.lineTo(512, v); g.stroke();
-    }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(w / 1.2, d / 1.2);
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
-}
 
 const leafMat = (c: string) => M.std(c, 0.8);
 
@@ -143,7 +123,7 @@ export function buildGarden(ctx: Ctx): Room {
   const R = ROOMS.contact;
   const W = R.x1 - R.x0;
   const D = R.z1 - R.z0;
-  g.add(shell({ ...R, wall: M.std("#d6ccba", 0.95), floor: stoneFloor(W, D), ceiling: M.std("#c9b392", 0.9), skirting: M.std("#6b4e36", 0.7), doors: R.openings }));
+  g.add(shell({ ...R, wall: surface("plaster-in", { color: "#d6ccba", tile: 2, roughness: 0.95 }), floor: surface("marble", { color: "#e3dccf", tile: 1.2, roughness: 0.7 }), ceiling: surface("plaster-in", { color: "#c9b392", tile: 2 }), skirting: M.std("#6b4e36", 0.7), doors: R.openings }));
   dressOpenings(g, R);
 
   // the roof: cedar battens under a pale ceiling, so the room reads as a roofed deck edge
@@ -265,7 +245,7 @@ export function buildGarden(ctx: Ctx): Room {
   put(hangingPlant(R.h, 0.85), -1.95, 0, -8.55);
   // on the ledge: a moss ball in a shallow bowl, and a small leafy plant
   cyl(0.14, 0.1, 0.07, M.std("#d9cfbd", 0.9), [-1.1, 0.335, -8.83], g, 20);
-  const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshStandardMaterial({ color: "#5a7d3a", roughness: 1, flatShading: true }));
+  const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshStandardMaterial({ color: "#5a7d3a", roughness: 1 }));
   moss.position.set(-1.1, 0.44, -8.83);
   g.add(moss);
   put(plant(0.45), -0.62, 0.3, -8.83, 2.0);

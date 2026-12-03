@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface, uvTimes } from "../assets";
 import type { Preset } from "../daylight";
 import type { V3 } from "../kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -92,8 +93,8 @@ export function buildCalm(reduced: boolean): Side {
   });
 
   // meadow from the front lawn out to the hills
-  const meadowMat = new THREE.MeshStandardMaterial({ color: "#3e5f3a", roughness: 1 });
-  const meadow = new THREE.Mesh(new THREE.PlaneGeometry(200, 80), meadowMat);
+  const meadowMat = surface("lawn", { color: "#a9c792", tile: 4 });
+  const meadow = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(200, 80), 200, 80), meadowMat);
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.set(0, -0.03, 51.9);
   group.add(meadow);
@@ -213,7 +214,7 @@ export function buildCalm(reduced: boolean): Side {
   const tree = new THREE.Group();
   tree.position.set(5.2, 0, 13.6);
   const bark = new THREE.MeshStandardMaterial({ color: "#4a3626", roughness: 1 });
-  const leaf = new THREE.MeshStandardMaterial({ color: "#356b3a", roughness: 0.9, flatShading: true });
+  const leaf = new THREE.MeshStandardMaterial({ color: "#356b3a", roughness: 0.9 });
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 3.4, 7), bark);
   trunk.position.y = 1.7;
   const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.4, 6), bark);

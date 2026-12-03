@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../assets";
 import { gigs, photos } from "../../content";
 import { palette } from "../../three/textures";
 import { M, box, canvasTex, contactShadow, cyl, doorLeaf, framed, plant, plaque, rbox, shell, sign, table, windowUnit, type Lazy, type V3 } from "../kit";
@@ -9,8 +10,9 @@ import { dressOpenings, entry, hot, onWall, type Ctx, type Room } from "./shared
 export function buildHall(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
-  const wallMat = M.std("#e9e1d1", 0.95);
-  g.add(shell({ ...ROOMS.hall, wall: wallMat, skirting: M.walnut(), doors: ROOMS.hall.openings }));
+  const wallMat = surface("plaster-in", { color: "#e9e1d1", tile: 2, roughness: 0.95 });
+  // an Indian hall: a pale marble floor
+  g.add(shell({ ...ROOMS.hall, wall: wallMat, floor: surface("marble", { color: "#efe9df", tile: 1.6, roughness: 0.6 }), skirting: M.walnut(), doors: ROOMS.hall.openings }));
   dressOpenings(g, ROOMS.hall, { arches: true });
   // ceiling, with a skylight over the stairs
   const ceil = M.std("#d9d0bf");

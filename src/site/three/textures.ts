@@ -47,38 +47,6 @@ export function walnutTexture(seed = 1) {
   return t;
 }
 
-/** Floor planks. */
-export function floorTexture() {
-  const [c, g] = canvas(1024, 1024);
-  const rows = 8;
-  const h = 1024 / rows;
-  for (let r = 0; r < rows; r++) {
-    let x = -((r * 173) % 400);
-    while (x < 1024) {
-      const len = 300 + ((r * 97 + x) % 260);
-      const shade = 34 + ((r * 31 + x * 7) % 18);
-      g.fillStyle = `rgb(${shade + 22},${shade + 8},${shade - 4})`;
-      g.fillRect(x, r * h, len, h);
-      g.strokeStyle = "rgba(0,0,0,0.45)";
-      g.lineWidth = 3;
-      g.strokeRect(x, r * h, len, h);
-      for (let k = 0; k < 10; k++) {
-        g.strokeStyle = "rgba(0,0,0,0.12)";
-        g.lineWidth = 1;
-        const yy = r * h + 8 + ((k * 13) % (h - 16));
-        g.beginPath();
-        g.moveTo(x, yy);
-        g.bezierCurveTo(x + len / 3, yy + 4, x + (2 * len) / 3, yy - 4, x + len, yy);
-        g.stroke();
-      }
-      x += len;
-    }
-  }
-  const t = finish(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
 /** Vinyl record: grooves plus a paper label with text. */
 export function vinylTexture(label: string, sub = "Gagan Deep Singh", labelColor: string = palette.brass) {
   const [c, g] = canvas(1024, 1024);

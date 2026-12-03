@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface, uvTimes } from "../assets";
 import type { Preset } from "../daylight";
 
 // Around the house: a lawn, trees beyond the walls, the garden behind the glass room, and stars.
@@ -70,7 +71,7 @@ function northGarden(r: () => number) {
   });
 
   // a low clipped hedge across the garden, with a gap where the stepping stones go through
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: "#2f5a2e", roughness: 0.95, flatShading: true });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: "#2f5a2e", roughness: 0.95 });
   const xs: number[] = [];
   for (let x = -7; x <= 7; x += 0.55) if (Math.abs(x - 0.1) > 0.55) xs.push(x);
   const hedge = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 0), hedgeMat, xs.length);
@@ -84,7 +85,7 @@ function northGarden(r: () => number) {
   const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 6, 4), std("#ffffff", 0.7), flowerAt.length * 9);
   const petal = new THREE.Color();
   flowerAt.forEach(([x, z, c], k) => {
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), new THREE.MeshStandardMaterial({ color: "#3d6b37", roughness: 0.9, flatShading: true }));
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), new THREE.MeshStandardMaterial({ color: "#3d6b37", roughness: 0.9 }));
     bush.position.set(x, 0.18, z);
     bush.scale.set(1.2, 0.7, 1);
     g.add(bush);
@@ -96,10 +97,10 @@ function northGarden(r: () => number) {
   g.add(petals);
 
   // two small trees, a maple and a pine, either side of the view
-  const maple = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: "#8e4a2c", roughness: 0.9, flatShading: true }));
+  const maple = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: "#8e4a2c", roughness: 0.9 }));
   maple.position.set(-4.6, 2.8, -12.6);
   maple.scale.set(1.0, 0.8, 0.95);
-  const pine = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 7), new THREE.MeshStandardMaterial({ color: "#284a2c", roughness: 0.9, flatShading: true }));
+  const pine = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 7), new THREE.MeshStandardMaterial({ color: "#284a2c", roughness: 0.9 }));
   pine.position.set(4.4, 2.5, -13.2);
   const bark = std("#4a3626", 1);
   const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 2.3, 6), bark);
@@ -115,7 +116,7 @@ export function buildOutside() {
   group.name = "outside";
   const r = rng(42);
 
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(28, 28), new THREE.MeshStandardMaterial({ color: "#2f4a2a", roughness: 1 }));
+  const lawn = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(28, 28), 28, 28), surface("lawn", { color: "#a9c792", tile: 2.5 }));
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(0, -0.02, -2);
   group.add(lawn);
@@ -124,7 +125,7 @@ export function buildOutside() {
   const treeAt: [number, number][] = [
     [-14, -9.5], [-6, -13.5], [6, -13], [11, -11.5], [-12.5, -6], [-12, 0], [-12.5, 5], [12.5, -5], [12, 1], [12.5, 6], [-9, 9], [9, 9.5],
   ];
-  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#2d5a32", roughness: 0.9, flatShading: true }), treeAt.length);
+  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#2d5a32", roughness: 0.9 }), treeAt.length);
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 1, 6), new THREE.MeshStandardMaterial({ color: "#4a3626", roughness: 1 }), treeAt.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   treeAt.forEach(([x, z], i) => {

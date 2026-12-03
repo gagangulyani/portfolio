@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surface } from "../assets";
 import { makeCredenza, makeLamp, makeSpeaker, makeTurntable } from "../../three/objects";
 import { palette } from "../../three/textures";
 import { M, box, canvasTex, contactShadow, cyl, framed, plant, rbox, shell, sofa, table, type Lazy } from "../kit";
@@ -119,10 +120,10 @@ function curtains(x: number, width: number, g: THREE.Group) {
 export function buildLiving(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
-  const wall = M.std(BG, 0.95);
+  const wall = surface("plaster-in", { color: BG, tile: 2, roughness: 0.95 });
   // the walls glow a little with their own colour, so they read as #1b110e on screen and not as black
   wall.emissive.set(BG);
-  const ceiling = M.std("#160e0b", 0.95);
+  const ceiling = surface("plaster-in", { color: "#160e0b", tile: 2, roughness: 0.95 });
   g.add(shell({ ...ROOMS.living, wall, ceiling, skirting: M.std(ORANGE, 0.6), doors: ROOMS.living.openings }));
   dressOpenings(g, ROOMS.living);
 
