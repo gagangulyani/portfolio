@@ -38,6 +38,10 @@ function beamTex() {
   });
 }
 
+/** The row of production clips on the east wall, along z: the first one's centre, the step, each photo's width. It
+ * starts clear of the note beside the door (see DOOR_NOTE in citadel.ts). */
+export const CLIP_ROW = { first: -1.65, step: 0.75, w: 0.5 };
+
 export function buildStudio(ctx: Ctx): Room {
   const g = new THREE.Group();
   const lazy: Lazy[] = [];
@@ -212,14 +216,15 @@ export function buildStudio(ctx: Ctx): Room {
     new THREE.PlaneGeometry(4.4, 1.6),
     new THREE.MeshBasicMaterial({ map: halo(), color: "#ffb470", transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
   );
-  onWall(wash, "e", -0.4, UP + 1.65, E - 0.004);
+  onWall(wash, "e", CLIP_ROW.first + ((studioClips.length - 1) * CLIP_ROW.step) / 2, UP + 1.65, E - 0.004);
   wash.raycast = () => {};
   g.add(wash);
-  box(0.06, 0.025, 3.8, M.brass(), [E - 0.05, UP + 2.25, -0.4], g);
-  box(0.006, 0.01, 3.7, M.glow("#ffd9a0"), [E - 0.06, UP + 2.232, -0.4], g);
+  const mid = CLIP_ROW.first + ((studioClips.length - 1) * CLIP_ROW.step) / 2;
+  box(0.06, 0.025, 3.8, M.brass(), [E - 0.05, UP + 2.25, mid], g);
+  box(0.006, 0.01, 3.7, M.glow("#ffd9a0"), [E - 0.06, UP + 2.232, mid], g);
   studioClips.forEach((c, i) => {
-    const f = framed(c.img, 0.5, 0.89, lazy, "black");
-    onWall(f, "e", -2.0 + i * 0.8, UP + 1.6, -2.57);
+    const f = framed(c.img, CLIP_ROW.w, 0.89, lazy, "black");
+    onWall(f, "e", CLIP_ROW.first + i * CLIP_ROW.step, UP + 1.6, -2.57);
     g.add(f);
     hot(ctx, f, c.title, "From the studio", { href: c.href, cta: "Watch on Instagram" });
   });

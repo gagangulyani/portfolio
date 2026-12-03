@@ -79,6 +79,9 @@ function plate(text: string, w: number, h: number, size = 0.045) {
   return g;
 }
 
+/** The note on the studio's east wall, just right of the door as you leave: its centre along z and its width. */
+export const DOOR_NOTE = { z: -2.25, w: 0.34 };
+
 export function placeReminders(ctx: Ctx, rooms: Room[]) {
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const room = (id: Room["id"]) => rooms.find((r) => r.id === id)!;
@@ -217,7 +220,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   add("studio", place(chalk, { pos: [-8.86, UP + 1.6, -3.85], ry: Math.PI / 2 }));
   remind(ctx, chalk, change);
   const depart = byId("depart");
-  const doorNote = textPanel(depart.text, 0.34, 0.42, {
+  const doorNote = textPanel(depart.text, DOOR_NOTE.w, 0.42, {
     bg: (g, W, H) => {
       g.fillStyle = "#e9e1d1";
       g.fillRect(0, 0, W, H);
@@ -226,7 +229,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
     font: hand,
     size: 0.032,
   });
-  add("studio", place(doorNote, { pos: [-2.58, UP + 1.5, -2.25], ry: -Math.PI / 2 }));
+  add("studio", place(doorNote, { pos: [-2.58, UP + 1.5, DOOR_NOTE.z], ry: -Math.PI / 2 }));
   remind(ctx, doorNote, depart);
 
   // --- garden room: a plate on the ledge at the foot of the glass, facing you as you face the storm
