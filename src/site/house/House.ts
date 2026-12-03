@@ -734,9 +734,11 @@ export class House {
       if (!this.onScreen || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
       const k = e.key.toLowerCase();
       if (k === "escape" && this.soft) return this.releaseMouse();
-      if (t !== el && t !== document.body) return; // don't hijack keys meant for buttons
       if (k === "shift") return void (this.run = true);
-      if ((k === "e" || k === "enter") && !e.repeat) {
+      // E and Enter press a focused button (the bar's, a card's) unless the mouse is looking; moving always works,
+      // even with the focus left on a button just clicked
+      if (k === "e" || k === "enter") {
+        if (e.repeat || (t !== el && t !== document.body && !this.locked)) return;
         if (this.interact()) e.preventDefault();
         return;
       }
@@ -911,6 +913,8 @@ export class House {
   /** Take the mouse for game-style look (the bar's button; a click on the house does the same). Esc gives it back. */
   lockMouse() {
     const el = this.renderer.domElement;
+    // the keys go to the house, not the button that was pressed to get here
+    el.focus({ preventScroll: true });
     if (this.locked) return;
     if (!el.requestPointerLock) {
       this.soft = true;
