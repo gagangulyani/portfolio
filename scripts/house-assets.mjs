@@ -40,6 +40,8 @@ async function model(e) {
   const dir = join(CACHE, e.id);
   await cached(g.url, join(dir, `${e.id}.gltf`));
   for (const [p, v] of Object.entries(g.include)) await cached(v.url, join(dir, p));
+  // a source is only kept in the cache, for the tree bake (scripts/bake-trees.html); it is never shipped
+  if (e.kind === "source") return [];
   const out = join(OUT, "models", `${e.name}.glb`);
   mkdirSync(dirname(out), { recursive: true });
   const args = ["gltf-transform", "optimize", join(dir, `${e.id}.gltf`), out, "--compress", "meshopt", "--texture-compress", "webp", "--texture-size", String(e.tex ?? 512)];
