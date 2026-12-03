@@ -9,7 +9,7 @@ import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef,
 import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
 import { roomsShown, Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
-import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
+import { Daylight, lampLevel, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
 import { buildStorm } from "./rooms/storm";
@@ -215,7 +215,7 @@ export class House {
     porch.rotation.x = -Math.PI / 2;
     porch.position.set(0, -0.01, 6);
     this.scene.add(porch);
-    this.porch = { pos: [0, 2.9, 4.4], color: "#ffcf94", intensity: 6, distance: 7 };
+    this.porch = { pos: [0, 2.9, 4.4], color: "#ffcf94", intensity: 6, distance: 7, outside: true };
 
     this.hots.forEach((h, i) => h.obj.traverse((o) => (o.userData.hot = i)));
     this.bake([...this.rooms.map((r) => r.group), ...this.sides.map((s) => s.group), outside.group, facade.group], ctx.live?.hole);
@@ -373,7 +373,7 @@ export class House {
   /** Put each slot's lamp in its light, at its fading strength (all at once before the house shows, or with reduced motion). */
   private lightLamps(dt: number) {
     if (this.reduce || !this.isReady) this.lamps.settle();
-    const lamps = this.daylight.current.lamps;
+    const p = this.daylight.current;
     this.lamps.step(dt).forEach((s, i) => {
       const pl = this.pool[i];
       const l = s.id;
@@ -381,7 +381,7 @@ export class House {
       pl.position.set(...l.pos);
       pl.color.set(l.color);
       pl.distance = l.distance;
-      pl.intensity = l.intensity * lamps * s.level;
+      pl.intensity = l.intensity * lampLevel(l, p) * s.level;
     });
   }
 

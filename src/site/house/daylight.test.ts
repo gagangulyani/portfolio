@@ -59,6 +59,15 @@ describe("the sun and the storm", () => {
   });
 });
 
+describe("daytime balance", () => {
+  it("lets the sun outshine the sky's fill at least 3 to 1 by day, so shadows read (the scene's environment light adds 0.22 of fill)", () => {
+    for (const name of ["morning", "golden"] as const) {
+      const p = PRESETS[name];
+      expect(p.sun / (p.hemi + 0.22), name).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
 describe("sunShadow", () => {
   it("casts from where the sun (or moon) is, and covers the whole house and garden", async () => {
     const THREE = await import("three");
@@ -80,5 +89,19 @@ describe("sunShadow", () => {
         expect(Math.abs(p.z)).toBeLessThanOrEqual(1);
       }
     });
+  });
+});
+
+describe("lampLevel", () => {
+  it("keeps lights outside the house off by day (a porch lamp in sunshine fills in every shadow on the front), on at night", async () => {
+    const { lampLevel } = await import("./daylight");
+    expect(lampLevel({ outside: true }, PRESETS.morning)).toBe(0);
+    expect(lampLevel({ outside: true }, PRESETS.night)).toBe(1);
+    expect(lampLevel({ outside: true }, PRESETS.golden)).toBeGreaterThan(0);
+  });
+  it("lights the lamps inside by the preset's lamp level, day or night", async () => {
+    const { lampLevel } = await import("./daylight");
+    expect(lampLevel({}, PRESETS.morning)).toBe(PRESETS.morning.lamps);
+    expect(lampLevel({}, PRESETS.night)).toBe(PRESETS.night.lamps);
   });
 });

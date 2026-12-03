@@ -32,15 +32,15 @@ export type Preset = {
 export const PRESETS: Record<PresetName, Preset> = {
   morning: {
     skyTop: "#8fc3ff", skyHorizon: "#f4f7ff",
-    sunDir: [0.55, 0.35, 0.75], sunColor: "#fff4e0", sun: 1.6,
-    hemiSky: "#cfe3ff", hemiGround: "#a08a70", hemi: 0.9,
+    sunDir: [0.55, 0.35, 0.75], sunColor: "#fff4e0", sun: 2.4,
+    hemiSky: "#cfe3ff", hemiGround: "#a08a70", hemi: 0.55,
     lamps: 0.35, patchColor: "#fff6e0", patch: 0.35, exposure: 1.0, cityLights: 0, stars: 0,
     storm: "#5d6b7a", stormGlow: 0.25,
   },
   golden: {
     skyTop: "#5b6fa8", skyHorizon: "#ffb36b",
-    sunDir: [-0.5, 0.12, 0.85], sunColor: "#ffb46b", sun: 2.0,
-    hemiSky: "#ffd2a0", hemiGround: "#5a3a2a", hemi: 0.7,
+    sunDir: [-0.5, 0.12, 0.85], sunColor: "#ffb46b", sun: 2.4,
+    hemiSky: "#ffd2a0", hemiGround: "#5a3a2a", hemi: 0.55,
     lamps: 0.75, patchColor: "#ffb46b", patch: 0.45, exposure: 1.05, cityLights: 0.4, stars: 0,
     storm: "#4a3a5c", stormGlow: 0.5,
   },
@@ -79,6 +79,14 @@ export function mix(a: Preset, b: Preset, t: number): Preset {
     else out[k] = (x as V3).map((v, i) => v + ((y as V3)[i] - v) * t) as V3;
   }
   return out as Preset;
+}
+
+/**
+ * How brightly a lamp burns under `p`: lamps outside the house follow the outside lights (off by day, as a porch lamp
+ * left on in sunshine would fill in every shadow on the front); lamps inside follow the preset's lamp level.
+ */
+export function lampLevel(lamp: { outside?: boolean }, p: Preset) {
+  return lamp.outside ? p.cityLights : p.lamps;
 }
 
 export type WindowDef = { center: V3; width: number; height: number; normal: V3; floorY: number };
@@ -203,7 +211,8 @@ export class Daylight {
     this.sun.shadow.normalBias = 0.025;
     this.sun.shadow.radius = 3;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCF is soft itself since r182 (PCFSoftShadowMap is gone): its blur is shadow.radius
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     this.apply();
   }
