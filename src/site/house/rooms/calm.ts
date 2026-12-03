@@ -44,6 +44,10 @@ const WIND_GLSL = /* glsl */ `
 function windy(mat: THREE.MeshStandardMaterial, bend: number, time: { value: number }) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time;
+    // a two-sided blade keeps its upward normal from behind too (three turns it over for back faces, which made
+    // every blade seen from behind a dark facet)
+    if (mat.side === THREE.DoubleSide)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", ""));
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\n" + WIND_GLSL)
       .replace(
@@ -59,20 +63,39 @@ function windy(mat: THREE.MeshStandardMaterial, bend: number, time: { value: num
   return mat;
 }
 
-/** A clump of three blades (each a thin triangle, 0..1 tall), darker at the root. */
-function clump() {
-  const pos: number[] = [], col: number[] = [];
-  for (let b = 0; b < 3; b++) {
-    const a = (b / 3) * Math.PI + 0.4, w = 0.05;
-    const dx = Math.cos(a) * w, dz = Math.sin(a) * w;
-    const ox = (b - 1) * 0.05, h = 0.75 + b * 0.15, tip = (b - 1) * 0.06;
-    pos.push(ox - dx, 0, -dz, ox + dx, 0, dz, ox + tip, h, 0);
-    col.push(0.45, 0.5, 0.38, 0.45, 0.5, 0.38, 1, 1, 1);
+/**
+ * A clump of five blades of grass (0..1 tall), each a thin strip bent over toward its tip, darker at the root. Their
+ * normals lean up, so a clump shades like the lawn it grows from instead of showing each blade as a flat facet.
+ */
+export function clump() {
+  const pos: number[] = [], col: number[] = [], nor: number[] = [];
+  const v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + 0.7; // which way the blade faces
+    const w = 0.012; // half its width at the root: 2.4 cm across
+    const ax = Math.cos(a), az = Math.sin(a); // across the blade
+    const fx = -az, fz = ax; // the way it bends over
+    const ox = Math.cos(a * 1.7) * 0.04, oz = Math.sin(a * 1.7) * 0.04;
+    const h = 0.7 + ((b * 37) % 5) * 0.075, lean = 0.12 + ((b * 13) % 5) * 0.03, m = 0.55;
+    const at = (side: number, t: number, wk: number) => [ox + ax * w * wk * side + fx * lean * t * t, h * t, oz + az * w * wk * side + fz * lean * t * t];
+    const bl = at(-1, 0, 1), br = at(1, 0, 1), ml = at(-1, m, 0.7), mr = at(1, m, 0.7), tip = at(0, 1, 0);
+    const shade = [0.45, 0.5, 0.38], midShade = [0.75, 0.78, 0.68], white = [1, 1, 1];
+    [[bl, br, mr], [bl, mr, ml], [ml, mr, tip]].forEach((tri, k) => {
+      tri.forEach((q) => pos.push(...q));
+      const c = k === 2 ? [midShade, midShade, white] : k === 0 ? [shade, shade, midShade] : [shade, midShade, midShade];
+      c.forEach((x) => col.push(...x));
+      // the face's own normal, mostly replaced by up: soft, like the ground under it
+      const [p0, p1, p2] = tri.map((q) => new THREE.Vector3(...q));
+      v.subVectors(p1, p0).cross(new THREE.Vector3().subVectors(p2, p0)).normalize();
+      if (v.y < 0) v.negate();
+      v.multiplyScalar(0.3).add(up).normalize();
+      for (let i = 0; i < 3; i++) nor.push(v.x, v.y, v.z);
+    });
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   return g;
 }
 
