@@ -1,6 +1,6 @@
 import { links } from "../../content";
 import { EYE, UP } from "../plan";
-import { deg, type Ctx, type Room, type Spot } from "./shared";
+import { deg, type Ctx, type Room, type RoomId, type Spot } from "./shared";
 import { buildHall } from "./hall";
 import { buildLiving } from "./living";
 import { buildWork } from "./work";
@@ -9,6 +9,7 @@ import { buildStudio } from "./studio";
 import { buildRooftop } from "./rooftop";
 import { buildGarden } from "./garden";
 import { placeReminders } from "./citadel";
+import { houseAssets } from "../assets";
 
 export * from "./shared";
 
@@ -35,7 +36,10 @@ export const spots: Spot[] = [
 /** A live web page shown on a screen: House puts it in an iframe behind the canvas, seen through `hole`. */
 
 export function buildHouse(ctx: Ctx) {
-  const rooms: Room[] = [buildHall(ctx), buildLiving(ctx), buildWork(ctx), buildLanding(ctx), buildStudio(ctx), buildRooftop(ctx), buildGarden(ctx)];
+  // each room's models and textures are filed under its id, so the house knows when that room is ready
+  const a = houseAssets();
+  const build: [RoomId, (c: Ctx) => Room][] = [["hall", buildHall], ["living", buildLiving], ["work", buildWork], ["landing", buildLanding], ["studio", buildStudio], ["mosh", buildRooftop], ["contact", buildGarden]];
+  const rooms: Room[] = build.map(([id, fn]) => a.scope(id, () => fn(ctx)));
   placeReminders(ctx, rooms);
   return rooms;
 }

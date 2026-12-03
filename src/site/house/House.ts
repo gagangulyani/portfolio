@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { houseAssets } from "./assets";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
@@ -12,6 +13,11 @@ import { buildCalm, type Side } from "./rooms/calm";
 import { buildStorm } from "./rooms/storm";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
+
+/** Seen from the porch, the hall or a window you can stand at: loaded before the house shows. */
+const ALWAYS = ["outside", "skin", "hall", "landing", "living", "work"];
+/** Behind doors: loaded after the house shows, and their doors open once they are in. */
+export const GATED: RoomId[] = ["studio", "mosh", "contact"];
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -140,10 +146,11 @@ export class House {
     const asked = new URLSearchParams(window.location.search).get("light") ?? readLightMode();
     this.lightMode = asked === "morning" || asked === "golden" || asked === "night" ? asked : "auto";
     this.daylight = new Daylight(this.scene, r, presetFor(this.lightMode, new Date()));
-    const outside = buildOutside();
+    const assets = houseAssets();
+    const outside = assets.scope("outside", () => buildOutside());
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
-    this.sides = [buildCalm(this.reduce), buildStorm(this.reduce, this.daylight)];
+    this.sides = assets.scope("outside", () => [buildCalm(this.reduce), buildStorm(this.reduce, this.daylight)]);
     // haze in the horizon colour: far layers fade and feel quiet; rooms are all closer than 30 m
     this.scene.fog = new THREE.Fog("#000", 30, 140);
     this.daylight.onChange((p) => (this.scene.fog as THREE.Fog).color.set(p.skyHorizon));
@@ -198,14 +205,26 @@ export class House {
     const groundFloor = this.queuePhotos();
     // compile every material now, behind the fade-in, so no room (and no light preset) stutters the first time
     // you see it: everything is shown for the pass, including what the starting light hides (stars, rays)
-    const restore = this.showAll();
-    const compiled = r
-      .compileAsync(this.scene, this.camera)
-      .catch(() => {})
+    // Models and textures first (a material that gets its maps later needs a different shader), for what you can
+    // see from the start, plus the room you start in. The rooms behind doors follow once the house is showing.
+    const startRoom = start ? roomAt(...safeStart(start.pos, spots[0].pos)) : "hall";
+    const first = [...ALWAYS, ...(GATED.includes(startRoom) ? [startRoom] : [])];
+    assets.start(first);
+    const later = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+    const arrived = Promise.race([Promise.all(first.map((id) => assets.ready(id))), later(20000)]);
+    const compiled = arrived
+      .then(() => {
+        const restore = this.showAll();
+        const p = r.compileAsync(this.scene, this.camera).catch(() => {});
+        restore();
+        return p;
+      })
       .then(() => this.warm());
-    restore();
-    this.ready = Promise.race([Promise.all([compiled, groundFloor]).then(() => {}), new Promise<void>((ok) => setTimeout(ok, 6000))]).then(() => {
+    this.ready = Promise.all([compiled, Promise.race([groundFloor, later(6000)])]).then(() => {
       this.isReady = true;
+      // the rooms behind doors, nearest first
+      const near = (id: RoomId) => new THREE.Vector3(...spots.find((s) => s.room === id)!.pos).distanceTo(this.pos);
+      assets.start([...GATED].sort((x, y) => near(x) - near(y)));
     });
 
     this.camera.rotation.order = "YXZ";
