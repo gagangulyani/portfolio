@@ -3,6 +3,7 @@ import { NavLink, Link, Outlet, useLocation } from "react-router-dom";
 import { links, pages } from "./content";
 import type { MiniKind } from "./three/Mini";
 import type { RoomId } from "./house/rooms";
+import { bootDone } from "./boot";
 
 /** sessionStorage key for where the visitor last stood in the house. */
 export const VIEW_KEY = "house-view";
@@ -48,6 +49,10 @@ export function Layout() {
   // the home page is the house: one screen, nothing to scroll
   useEffect(() => {
     document.documentElement.classList.toggle("no-scroll", home);
+  }, [home]);
+  // the loading screen waits for the house; any other page is ready as soon as it is drawn
+  useEffect(() => {
+    if (!home) bootDone();
   }, [home]);
 
   return (

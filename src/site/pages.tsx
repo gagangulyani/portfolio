@@ -8,6 +8,7 @@ import { PageHead, VIEW_KEY } from "./Layout";
 import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
 import { LIGHT_KEY, readLightMode, type House, type View } from "./house/House";
 import { nextMode, type LightMode } from "./house/daylight";
+import { bootDone } from "./boot";
 import type { Action, RoomId, Spot } from "./house/rooms";
 
 // The reminder for today is picked once per page load (the house page can mount more than once), saved as shown
@@ -276,7 +277,10 @@ export function Home() {
     },
     onTour: setTouring,
     onRoom: setRoom,
-    onLost: () => setLost(true),
+    onLost: () => {
+      bootDone();
+      setLost(true);
+    },
     onLoading: setLoading,
   };
 

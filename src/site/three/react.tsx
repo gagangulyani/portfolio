@@ -2,6 +2,7 @@ import { useEffect, useRef, type MutableRefObject } from "react";
 import { House, type View } from "../house/House";
 import { VIEW_KEY } from "../Layout";
 import { Mini, type MiniKind } from "./Mini";
+import { bootDone, bootProgress, bootShow } from "../boot";
 
 function webglAvailable() {
   try {
@@ -26,8 +27,10 @@ export default function HouseCanvas({ className, api, callbacks, start }: HouseP
   cb.current = callbacks;
 
   useEffect(() => {
-    if (!host.current || !webglAvailable()) return;
+    if (!host.current || !webglAvailable()) return bootDone();
     let cancelled = false;
+    let raf = 0;
+    bootShow();
     // canvas textures draw text, so wait for the web fonts first
     document.fonts.ready.then(() => {
       if (cancelled || !host.current) return;
@@ -42,10 +45,22 @@ export default function HouseCanvas({ className, api, callbacks, start }: HouseP
       }, start);
       // fade in once every room is compiled and the photos you see first are up
       const el = host.current;
-      api.current.ready.then(() => !cancelled && el.classList.add("house-ready"));
+      const house = api.current;
+      const tick = () => {
+        bootProgress(house.loadProgress());
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+      house.ready.then(() => {
+        cancelAnimationFrame(raf);
+        if (cancelled) return;
+        el.classList.add("house-ready");
+        bootDone();
+      });
     });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
       if (api.current) sessionStorage.setItem(VIEW_KEY, JSON.stringify(api.current.view()));
       api.current?.dispose();
       api.current = null;

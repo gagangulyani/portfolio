@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { LightPool } from "./lightpool";
+import { loadFraction } from "../boot";
 import { houseAssets, surface, uvTimes } from "./assets";
 import { buildFacade } from "./rooms/facade";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -84,6 +85,9 @@ export class House {
   /** Resolves once every material is compiled and the ground floor's photos are up (or after 6 s at most). */
   ready: Promise<void>;
   private isReady = false;
+  /** the rooms whose files the house waits for before it shows, and whether its shaders are compiled yet */
+  private firstRooms: string[] = [];
+  private compiled = false;
   private shadowKey = "";
   private rays: ReturnType<typeof buildRays>;
   private running = false;
@@ -233,6 +237,7 @@ export class House {
     // see from the start, plus the room you start in. The rooms behind doors follow once the house is showing.
     const startRoom = start ? roomAt(...safeStart(start.pos, spots[0].pos)) : "hall";
     const first = [...ALWAYS, ...(GATED.includes(startRoom) ? [startRoom] : [])];
+    this.firstRooms = first;
     assets.start(first);
     const later = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
     const arrived = Promise.race([Promise.all(first.map((id) => assets.ready(id))), later(20000)]);
@@ -243,7 +248,10 @@ export class House {
         restore();
         return p;
       })
-      .then(() => this.warm());
+      .then(() => this.warm())
+      .then(() => {
+        this.compiled = true;
+      });
     this.ready = Promise.all([compiled, Promise.race([groundFloor, later(6000)])]).then(() => {
       this.isReady = true;
       this.renderer.shadowMap.needsUpdate = true;
@@ -986,6 +994,12 @@ export class House {
 
     this.renderer.render(this.scene, this.camera);
     this.updateLive();
+  }
+
+  /** How far the house is from showing, 0..1, for the loading screen's bar. */
+  loadProgress() {
+    const files = this.firstRooms.length ? this.firstRooms.reduce((t, id) => t + houseAssets().progress(id), 0) / this.firstRooms.length : 0;
+    return loadFraction(files, this.compiled);
   }
 
   dispose() {
