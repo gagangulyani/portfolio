@@ -39,6 +39,20 @@ describe("assets", () => {
     expect(g.children.length).toBe(1);
   });
 
+  it("stands a model on its base, at the asked height", async () => {
+    const f = fakeLoader();
+    const a = new Assets(f.loader);
+    const g = a.scope("hall", () => a.model("pot", { height: 1 }));
+    a.start(["hall"]);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1)); // spans y -1..1
+    f.finish("/house/models/pot.glb", new THREE.Group().add(m));
+    await a.ready("hall");
+    g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g);
+    expect(b.min.y).toBeCloseTo(0);
+    expect(b.max.y).toBeCloseTo(1);
+  });
+
   it("fetches a model once however many times it is placed", async () => {
     const f = fakeLoader();
     const a = new Assets(f.loader);

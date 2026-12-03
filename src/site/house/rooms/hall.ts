@@ -155,7 +155,7 @@ export function buildHall(ctx: Ctx): Room {
   contactShadow(0.5, 1.25, [-2.245, 0, 2.37], g);
   const top = 0.8;
   // a small plant at the north end
-  const cp = plant(0.42);
+  const cp = plant("aloe", 0.3);
   cp.position.set(0.44, top, -0.02);
   console_.add(cp);
   // a ceramic bowl, and the keys dropped beside it instead of in it
@@ -266,17 +266,17 @@ export function buildHall(ctx: Ctx): Room {
     cyl(0.045, 0.045, 0.06, postGlow, [x, 0.37, z], g, 14);
     cyl(0.07, 0.07, 0.015, postMat, [x, 0.405, z], g, 14);
   }
-  // two different planters either side of the door: a round pot with a leafy plant, a square box with a clipped ball
-  const pl1 = plant(0.95);
+  // two different planters either side of the door: a round pot with a leafy plant, a stone urn with a taller one
+  const pl1 = plant("leafy", 0.9);
   pl1.position.set(-1.05, 0, 3.35);
   g.add(pl1);
-  box(0.42, 0.42, 0.42, M.std("#4a4038", 0.9), [1.05, 0.21, 3.35], g);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), M.std("#2f5a3a", 0.9));
-  ball.position.set(1.05, 0.62, 3.35);
-  g.add(ball);
+  const pl2 = plant("urn", 1.05);
+  pl2.position.set(1.05, 0, 3.35);
+  pl2.rotation.y = 2.1;
+  g.add(pl2);
   box(0.95, 0.016, 0.55, M.std("#7a5a3a", 1), [0, 0.012, 3.38], g);
 
-  const p = plant(1.1);
+  const p = plant("urn", 1.25);
   p.position.set(-1.9, 0, -1.3);
   g.add(p);
   contactShadow(0.6, 0.6, [-1.9, 0, -1.3], g);

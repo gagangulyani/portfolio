@@ -259,7 +259,7 @@ export function buildWork(ctx: Ctx): Room {
     g.add(f);
     hot(ctx, f, p.alt, "Shot by me, on Unsplash", unsplash(p));
   });
-  const fern = plant(1.1);
+  const fern = plant("leafy", 1.0);
   fern.position.set(4.55, 0, 2.55);
   g.add(fern);
   const bigIds = new Set([...big.map(([id]) => id), ...leaning.map(([id]) => id)]);
@@ -324,7 +324,7 @@ export function buildWork(ctx: Ctx): Room {
   g.add(tri);
   contactShadow(0.7, 0.7, [3.4, 0, -3.75], g);
   hot(ctx, tri, "Photos", "Shot by me, on Unsplash", { page: "/photos" });
-  const pl = plant(1.2);
+  const pl = plant("urn", 1.2);
   pl.position.set(2.95, 0, -2.55);
   g.add(pl);
 

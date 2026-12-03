@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { palette, roundRect, walnutTexture } from "../three/textures";
-import { surface, uvMetres } from "./assets";
+import { model, surface, uvMetres } from "./assets";
 import { fitSize, photoFade } from "./view";
 
 // Small building kit for the house: boxes, rooms with door openings, doors, frames, signs, furniture.
@@ -411,24 +411,6 @@ export function plaque(title: string, sub: string, w = 0.62, h = 0.2) {
 }
 
 // ---------- furniture ----------
-export function sofa(color: string, w = 2.2) {
-  const g = new THREE.Group();
-  const fab = M.std(color, 0.95);
-  rbox(w, 0.42, 0.9, 0.06, fab, [0, 0.33, 0], g);
-  rbox(w, 0.55, 0.22, 0.06, fab, [0, 0.68, -0.34], g);
-  rbox(0.2, 0.32, 0.9, 0.06, fab, [-w / 2 + 0.1, 0.62, 0], g);
-  rbox(0.2, 0.32, 0.9, 0.06, fab, [w / 2 - 0.1, 0.62, 0], g);
-  const seats = Math.round(w / 0.75);
-  for (let i = 0; i < seats; i++) {
-    const sw = (w - 0.4) / seats;
-    rbox(sw - 0.02, 0.14, 0.62, 0.05, fab, [-w / 2 + 0.2 + sw * (i + 0.5), 0.6, 0.08], g);
-  }
-  [-w / 2 + 0.12, w / 2 - 0.12].forEach((x) =>
-    [-0.36, 0.36].forEach((z) => cyl(0.018, 0.012, 0.12, M.brass(), [x, 0.06, z], g)),
-  );
-  return g;
-}
-
 export function table(w: number, d: number, h: number, top: THREE.Material, legs: THREE.Material = M.brass()) {
   const g = new THREE.Group();
   rbox(w, 0.04, d, 0.01, top, [0, h - 0.02, 0], g);
@@ -452,19 +434,13 @@ export function chair(color: string) {
   return g;
 }
 
-export function plant(scale = 1) {
+/**
+ * A real potted plant (Poly Haven, CC0), `height` metres tall from the floor to its top leaf: "urn" a tall plant
+ * in a stone urn (1.3 m as scanned), "leafy" a bushy one in a round pot (0.85 m), "aloe" a small succulent (0.27 m).
+ */
+export function plant(kind: "urn" | "leafy" | "aloe", height: number) {
   const g = new THREE.Group();
-  cyl(0.16, 0.12, 0.32, M.std("#d9cfbd", 0.9), [0, 0.16, 0], g);
-  const leaf = M.std("#2f5a3a", 0.8);
-  for (let i = 0; i < 9; i++) {
-    const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), leaf);
-    l.scale.set(0.5, 1.6, 0.18);
-    const a = (i / 9) * Math.PI * 2;
-    l.position.set(Math.cos(a) * 0.12, 0.62 + (i % 3) * 0.12, Math.sin(a) * 0.12);
-    l.rotation.set(Math.sin(a) * 0.5, -a, Math.cos(a) * 0.5);
-    g.add(l);
-  }
-  g.scale.setScalar(scale);
+  g.add(model(`plant-${kind}`, { height }));
   return g;
 }
 

@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { surface } from "../assets";
+import { model, surface } from "../assets";
 import { makeCredenza, makeLamp, makeSpeaker, makeTurntable } from "../../three/objects";
 import { palette } from "../../three/textures";
-import { M, box, canvasTex, contactShadow, cyl, framed, plant, rbox, shell, sofa, table, type Lazy } from "../kit";
+import { M, box, canvasTex, contactShadow, cyl, framed, plant, shell, type Lazy } from "../kit";
 import { EYE, ROOMS } from "../plan";
 import { hot, onWall, dressOpenings, type Ctx, type Room } from "./shared";
 
@@ -21,18 +21,6 @@ function blocked(f: THREE.Object3D, w: number, h: number) {
   g.add(b);
   f.position.z = 0.012;
   g.add(f);
-  return g;
-}
-
-/** Armchair, front toward +z. */
-function armchair(color: string, legs: THREE.Material) {
-  const g = new THREE.Group();
-  const fab = M.std(color, 0.95);
-  rbox(0.78, 0.2, 0.74, 0.05, fab, [0, 0.3, 0], g);
-  rbox(0.5, 0.12, 0.56, 0.05, fab, [0, 0.45, 0.06], g);
-  rbox(0.78, 0.52, 0.16, 0.06, fab, [0, 0.62, -0.29], g);
-  [-0.33, 0.33].forEach((x) => rbox(0.13, 0.22, 0.72, 0.05, fab, [x, 0.5, 0], g));
-  [-0.32, 0.32].forEach((x) => [-0.3, 0.3].forEach((z) => cyl(0.02, 0.014, 0.2, legs, [x, 0.1, z], g, 10)));
   return g;
 }
 
@@ -256,7 +244,7 @@ export function buildLiving(ctx: Ctx): Room {
   snake.position.set(-8.62, 0, -4.38);
   g.add(snake);
   contactShadow(0.5, 0.5, [-8.62, 0, -4.38], g);
-  const pl = plant(1.35);
+  const pl = plant("urn", 1.35);
   pl.position.set(-2.9, 0, -4.4);
   g.add(pl);
   contactShadow(0.55, 0.55, [-2.9, 0, -4.4], g);
@@ -270,12 +258,15 @@ export function buildLiving(ctx: Ctx): Room {
   rugIn.rotation.x = -Math.PI / 2;
   rugIn.position.set(-5.75, 0.008, -3.0);
   g.add(rugIn);
-  const s = sofa("#7a3f26", 2.4);
+  // a real sofa (Poly Haven sofa_02, 1.8 m as scanned) grown to the rug's 2.2 m
+  const s = new THREE.Group();
+  s.add(model("sofa", { height: 0.86 }));
   s.position.set(-5.75, 0, -2.3);
   s.rotation.y = Math.PI;
   g.add(s);
   contactShadow(2.8, 1.3, [-5.75, 0, -2.3], g);
-  const coffee = table(1.1, 0.55, 0.4, M.walnut());
+  // a round wooden coffee table (Poly Haven coffee_table_round_01), cut down to 0.4 m tall and 1.06 m across
+  const coffee = model("coffee-table", { height: 0.4 });
   coffee.position.set(-5.75, 0, -3.35);
   g.add(coffee);
   contactShadow(1.4, 0.85, [-5.75, 0, -3.35], g);
@@ -306,12 +297,13 @@ export function buildLiving(ctx: Ctx): Room {
   bowl.position.set(-6.15, 0.49, -3.22);
   g.add(bowl);
 
-  const chairW = armchair("#e6d6c2", M.brass());
+  // a mid-century lounge chair, and a deep armchair (Poly Haven mid_century_lounge_chair, modern_arm_chair_01)
+  const chairW = new THREE.Group().add(model("lounge-chair", { height: 0.95 }));
   chairW.position.set(-7.42, 0, -3.3);
   chairW.rotation.y = THREE.MathUtils.degToRad(62);
   g.add(chairW);
   contactShadow(1.0, 1.0, [-7.42, 0, -3.3], g);
-  const chairE = armchair("#4a2a1c", M.std("#2a1a12", 0.6));
+  const chairE = new THREE.Group().add(model("armchair", { height: 0.9 }));
   chairE.position.set(-4.08, 0, -3.3);
   chairE.rotation.y = THREE.MathUtils.degToRad(-62);
   g.add(chairE);

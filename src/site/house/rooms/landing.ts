@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { notes } from "../../content";
 import { makeLamp } from "../../three/objects";
-import { box, bookshelf, corkboard, sofa, type Lazy } from "../kit";
+import { model } from "../assets";
+import { box, bookshelf, corkboard, type Lazy } from "../kit";
 import { UP } from "../plan";
 import { hot, type Ctx, type Room } from "./shared";
 
@@ -30,7 +31,8 @@ export function buildLanding(ctx: Ctx): Room {
   shelf.rotation.y = Math.PI / 2;
   g.add(shelf);
   hot(ctx, shelf, "Notes", "Blog posts and books that helped", { page: "/notes" });
-  const arm = sofa("#1F3B33", 0.95);
+  // a deep armchair (Poly Haven modern_arm_chair_01)
+  const arm = new THREE.Group().add(model("armchair", { height: 0.9 }));
   // by the lamp, against the guard rail and facing the board, clear of the way in from the stairs
   arm.position.set(-0.1, UP, -2.05);
   arm.rotation.y = Math.PI;

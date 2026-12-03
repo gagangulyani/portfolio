@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { photoOwner, photoPlane, photos, tickPhotos, type Lazy } from "./kit";
+import { photoOwner, photoPlane, photos, plant, tickPhotos, type Lazy } from "./kit";
 import * as THREE from "three";
 
 /** A fake Image whose decode() resolves, and a fake canvas, so photoPlane runs in node. */
@@ -89,5 +89,14 @@ describe("shell surfaces", () => {
     const uv = wall.geometry.getAttribute("uv");
     const us = [16, 17, 18, 19].map((i) => uv.getX(i)); // the +z face
     expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(6);
+  });
+});
+
+describe("plant", () => {
+  it("is a real potted plant of the named kind, standing on the floor", () => {
+    const p = plant("urn", 1.2);
+    expect(p.children[0].name).toBe("model:plant-urn");
+    expect(p.children[0].position.y).toBe(0);
+    expect(plant("aloe", 0.3).children[0].name).toBe("model:plant-aloe");
   });
 });

@@ -12,7 +12,7 @@ export type Loader = { model: (url: string) => Promise<THREE.Object3D>; texture:
 type Req = { run: () => Promise<void>; started: boolean; settled: boolean; done: Promise<void>; finish: () => void };
 
 export type ModelOpts = {
-  /** scale the model so it is this tall (m); by default it keeps its real size */
+  /** scale the model so it is this tall (m); by default it keeps its real size. Either way it stands on its base. */
   height?: number;
   /** casts and receives the sun's shadow (default true) */
   shadow?: boolean;
@@ -88,6 +88,8 @@ export class Assets {
         const h = new THREE.Box3().setFromObject(copy).getSize(new THREE.Vector3()).y;
         if (h > 0) copy.scale.multiplyScalar(opts.height / h);
       }
+      // stand it on its base, so it sits on whatever the group is placed on
+      copy.position.y -= new THREE.Box3().setFromObject(copy).min.y;
       g.add(copy);
     });
     return g;
