@@ -188,6 +188,8 @@ export function Home() {
 
   const navigate = useNavigate();
   const [locked, setLocked] = useState(false);
+  // a phone's tour drives the camera: the sticks and the dot step aside so the card can sit low and the room shows
+  const controls = hud && !(touch && touring);
   const tried = (what: "look" | "stick") => setCoach((c) => (c.open ? learn(c, what) : c));
   const rings = showing(coach);
   // a stoic reminder for today: on the first visit of each local day it shows for 6 s
@@ -274,7 +276,7 @@ export function Home() {
 
   return (
     <>
-      <section className={`house${hud ? " hud-on" : ""}${touch ? " is-touch" : ""}`} onPointerDown={(e) => (e.target as HTMLElement).tagName === "CANVAS" && tried("look")}>
+      <section className={`house${controls ? " hud-on" : ""}${touch ? " is-touch" : ""}`} onPointerDown={(e) => (e.target as HTMLElement).tagName === "CANVAS" && tried("look")}>
         <Suspense fallback={null}>
           <HouseCanvas className="house-canvas" api={api} callbacks={callbacks} start={start} />
         </Suspense>
@@ -293,7 +295,7 @@ export function Home() {
           </p>
         ) : null}
         {!touch && hud && !map && <HintStrip locked={locked} />}
-        {(hud || locked) && !map && (
+        {(controls || locked) && !map && (
           <div className={aim ? "reticle on" : "reticle"} aria-hidden="true">
             {aim && !touch && (
               <p className="aim-prompt"><kbd className="cap">E</kbd><strong>{aim.verb}</strong><span>{aimLabel}</span></p>
@@ -301,7 +303,7 @@ export function Home() {
           </div>
         )}
         <p className="sr-only" aria-live="polite">{aim ? `${aim.verb} ${aimLabel}: press E${touch ? " or tap the button" : ""}` : ""}</p>
-        {touch && hud && !map && aim && (
+        {touch && controls && !map && aim && (
           <button type="button" className="aim-act" onClick={() => api.current?.interact()}>
             <Hand size={18} aria-hidden="true" /> <strong>{aim.verb}</strong><span>{aimLabel}</span>
           </button>
@@ -359,7 +361,7 @@ export function Home() {
           </div>
         )}
 
-        {touch && hud && !map && (
+        {touch && controls && !map && (
           <>
             <p className="sr-only" role="note">The left stick walks, the right stick looks around. Drag anywhere else to look, tap the floor or a door sign to go there.</p>
             <Stick kind="move" ring={rings.stick} onMove={(x, y) => api.current?.setStick(x, y)} onUse={() => tried("stick")} />
