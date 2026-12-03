@@ -83,6 +83,7 @@ export class House {
   /** Resolves once every material is compiled and the ground floor's photos are up (or after 6 s at most). */
   ready: Promise<void>;
   private isReady = false;
+  private shadowKey = "";
   private rays: ReturnType<typeof buildRays>;
   private running = false;
   private lost = false;
@@ -213,6 +214,7 @@ export class House {
     this.scene.traverse((o) => {
       if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine) o.raycast = () => {};
     });
+    this.shadowFlags();
     this.hitTargets = this.rooms.map((r) => r.group);
 
     // photos are uploaded the moment they decode; phones keep them smaller
@@ -236,6 +238,7 @@ export class House {
       .then(() => this.warm());
     this.ready = Promise.all([compiled, Promise.race([groundFloor, later(6000)])]).then(() => {
       this.isReady = true;
+      this.renderer.shadowMap.needsUpdate = true;
       if (GATED.includes(startRoom)) this.entered.add(startRoom);
       GATED.forEach((id) => assets.ready(id).then(() => this.prepareRoom(id)));
       // the rooms behind doors, nearest first
@@ -340,6 +343,12 @@ export class House {
       if (d && d.a > 0.01 && i > 0) show.add(r.id);
     });
     this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
+    // the sun's shadow map is drawn only when something changes: a hidden room casts nothing, so redraw it
+    const shown = [...show].sort().join();
+    if (shown !== this.shadowKey) {
+      this.shadowKey = shown;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     const key = [...show].sort().join() + Math.round(this.pos.x) + Math.round(this.pos.z) + Math.round(this.pos.y);
     if (key === this.litKey) return;
     this.litKey = key;
@@ -683,6 +692,26 @@ export class House {
   }
 
   /**
+   * Who takes part in the sun's shadow: every lit surface receives it; walls, floors, furniture and models cast it.
+   * Flat planes (ground, glass, labels) and anything under 0.3 m (for instanced meshes: each copy, so grass and
+   * flowers) do not, so the
+   * one shadow pass stays cheap. Set before the first compile, so no shader changes later.
+   */
+  private shadowFlags() {
+    const size = new THREE.Vector3();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      const lit = (mesh.material as THREE.MeshStandardMaterial).isMeshStandardMaterial || (mesh.material as THREE.MeshLambertMaterial).isMeshLambertMaterial;
+      mesh.receiveShadow = !!lit;
+      if (!lit || mesh.geometry.type === "PlaneGeometry" || mesh.material.transparent) return;
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.boundingBox!.getSize(size).multiply(mesh.getWorldScale(new THREE.Vector3()));
+      mesh.castShadow = Math.max(size.x, size.y, size.z) >= 0.3;
+    });
+  }
+
+  /**
    * A room behind a door has loaded: compile its shaders and upload its textures while the door is still shut,
    * then let it open. Nothing about the room is new to the GPU when you walk in.
    */
@@ -703,6 +732,8 @@ export class House {
       [m.map, m.normalMap, m.roughnessMap, m.emissiveMap].forEach((t) => t && this.renderer.initTexture(t));
     });
     this.entered.add(id);
+    // its models are in: draw them into the sun's shadow
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** You may stand at (x, y, z): not inside a room whose door is still waiting for it to load. */

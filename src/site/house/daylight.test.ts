@@ -58,3 +58,27 @@ describe("the sun and the storm", () => {
     for (const p of Object.values(PRESETS)) expect(p.storm).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });
+
+describe("sunShadow", () => {
+  it("casts from where the sun (or moon) is, and covers the whole house and garden", async () => {
+    const THREE = await import("three");
+    const { sunShadow } = await import("./daylight");
+    (Object.keys(PRESETS) as (keyof typeof PRESETS)[]).forEach((name) => {
+      const s = sunShadow(PRESETS[name]);
+      const dir = new THREE.Vector3(...s.position).sub(new THREE.Vector3(...s.target)).normalize();
+      expect(dir.angleTo(new THREE.Vector3(...PRESETS[name].sunDir).normalize())).toBeLessThan(1e-6);
+      // every corner of the house and its garden lands inside the shadow camera's square
+      const cam = new THREE.OrthographicCamera(-s.half, s.half, s.half, -s.half, 0.5, s.far);
+      cam.position.set(...s.position);
+      cam.lookAt(...s.target);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
+      for (const x of [-10, 10]) for (const y of [0, 7.5]) for (const z of [-14, 9]) {
+        const p = new THREE.Vector3(x, y, z).project(cam);
+        expect(Math.abs(p.x), `${name} ${x},${y},${z}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
+        expect(Math.abs(p.z)).toBeLessThanOrEqual(1);
+      }
+    });
+  });
+});

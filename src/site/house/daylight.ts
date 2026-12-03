@@ -153,6 +153,25 @@ function skyMaterial() {
   });
 }
 
+/** The middle of the house and its garden, and a radius that takes in all of it (x ±10, y 0..7.5, z -14..9). */
+const HOUSE_MID: V3 = [0, 3.75, -2.5];
+const HOUSE_R = 16;
+
+/**
+ * Where the sun's shadow camera sits: back along the sun's direction from the middle of the house, square and
+ * deep enough to take in the whole house and garden. (At night the moon casts, faintly: the shaders stay the same.)
+ */
+export function sunShadow(p: Preset): { position: V3; target: V3; half: number; far: number } {
+  const l = Math.hypot(...p.sunDir);
+  const back = 30;
+  return {
+    position: HOUSE_MID.map((c, i) => c + (p.sunDir[i] / l) * back) as V3,
+    target: HOUSE_MID,
+    half: HOUSE_R,
+    far: back + HOUSE_R + 1,
+  };
+}
+
 export class Daylight {
   current: Preset;
   private from: Preset;
@@ -174,6 +193,16 @@ export class Daylight {
     this.sky.renderOrder = -1;
     this.sky.raycast = () => {};
     scene.add(this.sky, this.sun, this.sun.target, this.hemi);
+    // real shadows from the sun: one map, drawn again only when the light or the rooms in view change
+    this.sun.castShadow = true;
+    const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+    this.sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.025;
+    this.sun.shadow.radius = 3;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     this.apply();
   }
 
@@ -245,7 +274,16 @@ export class Daylight {
     u.night.value = p.stars;
     this.sun.color.set(p.sunColor);
     this.sun.intensity = p.sun;
-    this.sun.position.set(...p.sunDir).multiplyScalar(20);
+    const sh = sunShadow(p);
+    this.sun.position.set(...sh.position);
+    this.sun.target.position.set(...sh.target);
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -sh.half;
+    cam.right = cam.top = sh.half;
+    cam.near = 0.5;
+    cam.far = sh.far;
+    cam.updateProjectionMatrix();
+    this.renderer.shadowMap.needsUpdate = true;
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemi;
