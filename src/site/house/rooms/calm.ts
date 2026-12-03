@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { surface, uvTimes } from "../assets";
+import { impostorMesh, jacaranda } from "../impostor";
+import { hedge } from "./outside";
 import type { Preset } from "../daylight";
 import type { V3 } from "../kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -203,29 +205,15 @@ export function buildCalm(reduced: boolean): Side {
   group.add(boat);
 
   // a hedge along the edge of the front lawn, with a gap for the path
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: "#2c4f2c", roughness: 1 });
-  for (const [x0, x1] of [[-13, -1.6], [1.6, 13]]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.9, 0.7), hedgeMat);
-    h.position.set((x0 + x1) / 2, 0.45, 11.6);
-    group.add(h);
-  }
+  hedge(-13, -1.6, 11.6, 0.9, 0.7, group);
+  hedge(1.6, 13, 11.6, 0.9, 0.7, group);
 
   // a tree with a swing, off the path in front of the porch ("do them anyway")
   const tree = new THREE.Group();
   tree.position.set(5.2, 0, 13.6);
+  // a jacaranda (the baked card), its low limbs at about 3 m
   const bark = new THREE.MeshStandardMaterial({ color: "#4a3626", roughness: 1 });
-  const leaf = new THREE.MeshStandardMaterial({ color: "#356b3a", roughness: 0.9 });
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 3.4, 7), bark);
-  trunk.position.y = 1.7;
-  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.4, 6), bark);
-  branch.rotation.z = Math.PI / 2;
-  branch.position.set(-1.1, 3.0, 0);
-  tree.add(trunk, branch);
-  for (const [x, y, z, s] of [[0, 4.2, 0, 1.9], [-1.4, 3.9, 0.3, 1.4], [0.9, 3.8, -0.4, 1.3]]) {
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), leaf);
-    c.position.set(x, y, z);
-    tree.add(c);
-  }
+  tree.add(impostorMesh(jacaranda(), [[0, 0, 0]], [0.34], [0.6]));
   const swing = new THREE.Group();
   swing.position.set(-1.6, 2.95, 0);
   const rope = new THREE.MeshStandardMaterial({ color: "#d8cbb5", roughness: 1 });

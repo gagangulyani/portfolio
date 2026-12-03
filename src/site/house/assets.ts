@@ -120,6 +120,44 @@ export class Assets {
     return m;
   }
 
+  /**
+   * A picture from public/house/tex, as a texture you can use at once: it has no image (draws nothing) until the
+   * file arrives, and the shaders that use it do not change when it does.
+   */
+  texture(file: string): THREE.Texture {
+    const t = new THREE.Texture();
+    t.colorSpace = THREE.SRGBColorSpace;
+    this.request(async () => {
+      const src = await this.fetch(`${this.base}tex/${file}`, this.loader.texture);
+      t.image = src.image;
+      t.needsUpdate = true;
+    });
+    return t;
+  }
+
+  /**
+   * A model planted many times (a hedge of shrubs, a bed of flowers): one instanced mesh per part of the model,
+   * each copy placed by `at`. Empty until the model loads.
+   */
+  instances(name: string, at: THREE.Matrix4[], opts: { shadow?: boolean } = {}): THREE.Group {
+    const g = new THREE.Group();
+    g.name = `instances:${name}`;
+    this.request(async () => {
+      const src = await this.fetch(`${this.base}models/${name}.glb`, this.loader.model);
+      src.updateMatrixWorld(true);
+      src.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const part = new THREE.InstancedMesh(unpacked(mesh.geometry).applyMatrix4(mesh.matrixWorld), mesh.material, at.length);
+        at.forEach((m, i) => part.setMatrixAt(i, m));
+        part.computeBoundingSphere();
+        part.castShadow = part.receiveShadow = opts.shadow ?? true;
+        g.add(part);
+      });
+    });
+    return g;
+  }
+
   /** Begin loading these scopes (nothing loads before this). */
   start(ids: string[]) {
     ids.forEach((id) =>
@@ -148,6 +186,21 @@ export class Assets {
   }
 }
 
+/**
+ * A copy of `geo` with every attribute as plain floats. Compressed models keep positions and normals as small
+ * integers scaled by their node; moving the node's transform into the geometry needs the real values.
+ */
+function unpacked(geo: THREE.BufferGeometry) {
+  const out = geo.clone();
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    if (a.array instanceof Float32Array && !a.normalized && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) continue;
+    const f = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) f[i * a.itemSize + k] = a.getComponent(i, k);
+    out.setAttribute(name, new THREE.BufferAttribute(f, a.itemSize));
+  }
+  return out;
+}
+
 function realLoader(): Loader {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const tex = new THREE.TextureLoader();
@@ -164,6 +217,8 @@ export function houseAssets() {
 }
 export const model = (name: string, opts?: ModelOpts) => houseAssets().model(name, opts);
 export const surface = (name: string, o?: SurfaceOpts) => houseAssets().surface(name, o);
+export const texture = (file: string) => houseAssets().texture(file);
+export const instances = (name: string, at: THREE.Matrix4[], opts?: { shadow?: boolean }) => houseAssets().instances(name, at, opts);
 
 /** Multiply a geometry's UVs (a plane's run 0..1): pass its size in metres to get UVs in metres. */
 export function uvTimes(geo: THREE.BufferGeometry, su: number, sv: number): THREE.BufferGeometry {

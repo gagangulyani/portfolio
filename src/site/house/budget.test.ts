@@ -5,17 +5,21 @@ import { describe, expect, it } from "vitest";
 // The house's downloaded assets: every listed file exists, the start and the total stay inside the budget,
 // and the provenance file names every asset and its licence.
 
-type Entry = { name: string; id: string; kind: "model" | "texture" | "source"; rooms: string[] };
+type Entry = { name: string; id: string; kind: "model" | "texture" | "impostor"; rooms: string[] };
 const ROOT = join(__dirname, "../../..");
 const listed: Entry[] = JSON.parse(readFileSync(join(ROOT, "scripts/house-assets.json"), "utf8"));
-// sources stay in the download cache (the tree bake reads them); only what is shipped counts
-const list = listed.filter((e) => e.kind !== "source");
+const list = listed;
 const MB = 1024 * 1024;
 // seen from the porch, the hall, or a window you can stand at: loaded before the first frame
 const START = new Set(["outside", "skin", "hall", "landing", "living", "work"]);
 
+// a model ships as a .glb, a surface as three maps, an impostor as its baked strip of views (its model stays in the cache)
 const files = (e: Entry) =>
-  e.kind === "model" ? [join(ROOT, "public/house/models", `${e.name}.glb`)] : ["diff", "nor", "rough"].map((m) => join(ROOT, "public/house/tex", `${e.name}_${m}.webp`));
+  e.kind === "model"
+    ? [join(ROOT, "public/house/models", `${e.name}.glb`)]
+    : e.kind === "impostor"
+      ? [join(ROOT, "public/house/tex", `${e.name}_impostor.webp`)]
+      : ["diff", "nor", "rough"].map((m) => join(ROOT, "public/house/tex", `${e.name}_${m}.webp`));
 const size = (e: Entry) => files(e).filter(existsSync).reduce((s, f) => s + statSync(f).size, 0);
 
 describe("house assets", () => {

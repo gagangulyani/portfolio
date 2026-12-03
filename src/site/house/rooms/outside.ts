@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { surface, uvTimes } from "../assets";
+import { instances, surface, uvMetres, uvTimes } from "../assets";
+import { hedgeMaterial, impostorMesh, jacaranda } from "../impostor";
+import type { V3 } from "../kit";
 import type { Preset } from "../daylight";
 
 // Around the house: a lawn, trees beyond the walls, the garden behind the glass room, and stars.
@@ -34,7 +36,7 @@ function northGarden(r: () => number) {
   for (const x of [-2.6, 2.6]) block(0.08, 2.95, 0.08, std("#16191c", 0.5), x, 1.5, -10.2, g);
 
   // stepping stones from the deck to the gap in the hedge
-  const stone = std("#a39d92");
+  const stone = surface("sandstone", { color: "#d9cdb8", tile: 0.7 });
   [[0.35, -10.55], [-0.1, -11.15], [0.25, -11.75], [-0.05, -12.35]].forEach(([x, z], i) => {
     const s = new THREE.Mesh(new THREE.CylinderGeometry(0.26 + (i % 2) * 0.05, 0.28, 0.06, 9), stone);
     s.position.set(x, 0.02, z);
@@ -44,11 +46,11 @@ function northGarden(r: () => number) {
 
   // a stone basin with still water, a bamboo spout and three rocks, on a bed of pale gravel
   const bx = -1.25, bz = -10.95;
-  const gravel = new THREE.Mesh(new THREE.CircleGeometry(0.85, 24), std("#c8c2b4"));
+  const gravel = new THREE.Mesh(uvTimes(new THREE.CircleGeometry(0.85, 32), 1.7, 1.7), surface("gravel", { color: "#e6dfd2", tile: 0.6 }));
   gravel.rotation.x = -Math.PI / 2;
   gravel.position.set(bx, 0.005, bz);
   g.add(gravel);
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.38, 14), std("#7f7c74"));
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.38, 24), surface("concrete", { color: "#cfc8bb", tile: 0.6 }));
   basin.position.set(bx, 0.19, bz);
   g.add(basin);
   const water = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), new THREE.MeshStandardMaterial({ color: "#3a5560", roughness: 0.1, metalness: 0.4 }));
@@ -63,52 +65,34 @@ function northGarden(r: () => number) {
   pipe.rotation.z = Math.PI / 2 + 0.12;
   pipe.position.set(bx + 0.26, 0.55, bz - 0.05);
   g.add(post, pipe);
-  [[0.45, 0.25, 0.2], [-0.4, 0.3, 0.14], [0.1, -0.45, 0.17]].forEach(([dx, dz, s]) => {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), std("#6f6b63"));
-    rock.position.set(bx + dx, s * 0.6, bz + dz);
-    rock.rotation.set(r(), r() * 3, r());
-    g.add(rock);
-  });
+  // three river stones round the basin (a real scanned stone, Poly Haven rock_09, about 8 cm, grown to size)
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler();
+  g.add(
+    instances(
+      "rock-small",
+      [[0.45, 0.25, 3.2], [-0.4, 0.3, 2.4], [0.1, -0.45, 2.8]].map(([dx, dz, k]) => m.clone().compose(p.set(bx + dx, 0, bz + dz), q.setFromEuler(e.set(0, r() * 6, 0)), s.set(k, k * 1.8, k))),
+    ),
+  );
 
   // a low clipped hedge across the garden, with a gap where the stepping stones go through
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: "#2f5a2e", roughness: 0.95 });
-  const xs: number[] = [];
-  for (let x = -7; x <= 7; x += 0.55) if (Math.abs(x - 0.1) > 0.55) xs.push(x);
-  const hedge = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 0), hedgeMat, xs.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  xs.forEach((x, i) => hedge.setMatrixAt(i, m.compose(p.set(x, 0.35, -12.9 + (r() - 0.5) * 0.1), q.setFromEuler(new THREE.Euler(0, r() * 3, 0)), s.set(0.75, 0.85 + r() * 0.15, 0.75))));
-  g.add(hedge);
+  hedge(-7.2, -0.6, -12.9, 0.85, 0.6, g);
+  hedge(0.8, 7.2, -12.9, 0.85, 0.6, g);
 
-  // flowers along the foot of the hedge: three clumps, three colours
-  const flowerAt: [number, number, string][] = [[-2.4, -12.3, "#f2c14e"], [1.7, -12.35, "#e88aa6"], [3.4, -12.25, "#f4efe6"]];
-  // all 27 petals are one draw call, coloured per petal
-  const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 6, 4), std("#ffffff", 0.7), flowerAt.length * 9);
-  const petal = new THREE.Color();
-  flowerAt.forEach(([x, z, c], k) => {
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), new THREE.MeshStandardMaterial({ color: "#3d6b37", roughness: 0.9 }));
-    bush.position.set(x, 0.18, z);
-    bush.scale.set(1.2, 0.7, 1);
-    g.add(bush);
-    for (let i = 0; i < 9; i++) {
-      petals.setMatrixAt(k * 9 + i, m.compose(p.set(x + (r() - 0.5) * 0.55, 0.3 + r() * 0.08, z + (r() - 0.5) * 0.35), q.identity(), s.set(1, 1, 1)));
-      petals.setColorAt(k * 9 + i, petal.set(c));
-    }
-  });
-  g.add(petals);
-
-  // two small trees, a maple and a pine, either side of the view
-  const maple = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: "#8e4a2c", roughness: 0.9 }));
-  maple.position.set(-4.6, 2.8, -12.6);
-  maple.scale.set(1.0, 0.8, 0.95);
-  const pine = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 7), new THREE.MeshStandardMaterial({ color: "#284a2c", roughness: 0.9 }));
-  pine.position.set(4.4, 2.5, -13.2);
-  const bark = std("#4a3626", 1);
-  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 2.3, 6), bark);
-  t1.position.set(-4.6, 1.15, -12.6);
-  const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.0, 6), bark);
-  t2.position.set(4.4, 0.5, -13.2);
-  g.add(maple, pine, t1, t2);
+  // flowers along the foot of the hedge: gazanias and periwinkles, planted in beds
+  const bed = (name: string, at: [number, number, number][]) => g.add(instances(name, at.map(([x, z, k]) => m.clone().compose(p.set(x, 0, z), q.setFromEuler(e.set(0, r() * 6, 0)), s.setScalar(k)))));
+  bed("gazania", [[-2.4, -12.2, 0.75], [3.4, -12.2, 0.7]]);
+  bed("periwinkle", [[1.7, -12.3, 0.9], [-4.2, -12.25, 0.85]]);
   return g;
+}
+
+/** A clipped hedge from x0 to x1 along z, `h` tall and `d` deep, its corners a little rounded off. */
+export function hedge(x0: number, x1: number, z: number, h: number, d: number, parent: THREE.Object3D) {
+  const mat = hedgeMaterial();
+  const body = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(x1 - x0, h - 0.08, d), x0, 0), mat);
+  body.position.set((x0 + x1) / 2, (h - 0.08) / 2, z);
+  const top = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(x1 - x0 - 0.08, 0.08, d - 0.08), x0, h - 0.08), mat);
+  top.position.set((x0 + x1) / 2, h - 0.04, z);
+  parent.add(body, top);
 }
 
 export function buildOutside() {
@@ -121,20 +105,16 @@ export function buildOutside() {
   lawn.position.set(0, -0.02, -2);
   group.add(lawn);
 
-  // trees beyond the north, east and west walls
-  const treeAt: [number, number][] = [
-    [-14, -9.5], [-6, -13.5], [6, -13], [11, -11.5], [-12.5, -6], [-12, 0], [-12.5, 5], [12.5, -5], [12, 1], [12.5, 6], [-9, 9], [9, 9.5],
-  ];
-  const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#2d5a32", roughness: 0.9 }), treeAt.length);
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 1, 6), new THREE.MeshStandardMaterial({ color: "#4a3626", roughness: 1 }), treeAt.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  treeAt.forEach(([x, z], i) => {
-    const h = 2.2 + r() * 1.6;
-    trunk.setMatrixAt(i, m.compose(p.set(x, h / 2, z), q.identity(), s.set(1, h, 1)));
-    const c = 1.3 + r() * 0.8;
-    crown.setMatrixAt(i, m.compose(p.set(x, h + c * 0.6, z), q.setFromEuler(new THREE.Euler(0, r() * 3, 0)), s.set(c, c * 1.25, c)));
-  });
-  group.add(trunk, crown);
+  // trees beyond the north, east and west walls, and the two small ones framing the garden's view north:
+  // jacarandas, as baked cards (one draw call), each its own height and turned its own way
+  const treeAt: V3[] = (
+    [
+      [-14, -9.5], [-6, -13.5], [6, -13], [11, -11.5], [-12.5, -6], [-12, 0], [-12.5, 5], [12.5, -5], [12, 1], [12.5, 6], [-9, 9], [9, 9.5],
+      [-4.6, -12.6], [4.4, -13.2],
+    ] as [number, number][]
+  ).map(([x, z]) => [x, 0, z]);
+  const tall = treeAt.map((_, i) => (i >= 12 ? 0.22 + r() * 0.03 : 0.28 + r() * 0.1));
+  group.add(impostorMesh(jacaranda(), treeAt, tall, treeAt.map(() => r() * Math.PI * 2)));
 
   group.add(northGarden(rng(11)));
 

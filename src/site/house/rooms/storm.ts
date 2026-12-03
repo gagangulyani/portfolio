@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { surface, uvTimes } from "../assets";
+import { instances, surface, uvTimes } from "../assets";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Preset } from "../daylight";
 import { SWELLS, beamAngle, hash, lightning } from "../life";
@@ -123,7 +123,7 @@ function seaMaterial() {
   });
 }
 
-/** A rough headland: a squashed rock, lumpy and flat-shaded. */
+/** A rough headland: a squashed rock, lumpy and faceted. */
 function headland(mat: THREE.Material) {
   const geo = new THREE.IcosahedronGeometry(1, 2);
   const p = geo.attributes.position;
@@ -171,6 +171,17 @@ export function buildStorm(reduced: boolean, sky: { flash: number }): Side {
   head.scale.set(11, 7, 8);
   head.position.set(LIGHTHOUSE.x, SEA_Y, LIGHTHOUSE.z);
   group.add(head);
+  // fallen boulders (a scanned one, Poly Haven namaqualand_boulder_02, 2.5 m long) round the headland's foot
+  // and at the foot of the cliff below the garden, half in the water
+  const bm = new THREE.Matrix4(), bq = new THREE.Quaternion(), bs = new THREE.Vector3(), bp = new THREE.Vector3(), be = new THREE.Euler();
+  const fallen: THREE.Matrix4[] = [];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + hash(31, i) * 0.6;
+    const k = 1.6 + hash(32, i) * 1.6;
+    fallen.push(bm.clone().compose(bp.set(LIGHTHOUSE.x + Math.cos(a) * 10.5, SEA_Y - 0.3, LIGHTHOUSE.z + Math.sin(a) * 7.6), bq.setFromEuler(be.set(0, hash(33, i) * 6, 0)), bs.setScalar(k)));
+  }
+  for (const [x, k] of [[-9, 1.4], [-3.5, 1.9], [2.5, 1.2], [7, 1.7], [12, 1.5]]) fallen.push(bm.clone().compose(bp.set(x, SEA_Y - 0.25, -16.8 - hash(34, x) * 0.6), bq.setFromEuler(be.set(0, hash(35, x) * 6, 0)), bs.setScalar(k)));
+  group.add(instances("boulders", fallen));
   const base = SEA_Y + 5.4;
   const white = new THREE.MeshStandardMaterial({ color: "#e9e4da", roughness: 0.8 });
   const red = new THREE.MeshStandardMaterial({ color: "#a3302a", roughness: 0.8 });

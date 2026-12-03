@@ -40,8 +40,9 @@ async function model(e) {
   const dir = join(CACHE, e.id);
   await cached(g.url, join(dir, `${e.id}.gltf`));
   for (const [p, v] of Object.entries(g.include)) await cached(v.url, join(dir, p));
-  // a source is only kept in the cache, for the tree bake (scripts/bake-trees.html); it is never shipped
-  if (e.kind === "source") return [];
+  // an impostor's model is only kept in the cache: what ships is the strip of views baked from it in the dev
+  // server (bakeImpostor in src/site/house/impostor.ts, saved as public/house/tex/<name>_impostor.webp)
+  if (e.kind === "impostor") return [join(OUT, "tex", `${e.name}_impostor.webp`)].filter(existsSync);
   const out = join(OUT, "models", `${e.name}.glb`);
   mkdirSync(dirname(out), { recursive: true });
   const args = ["gltf-transform", "optimize", join(dir, `${e.id}.gltf`), out, "--compress", "meshopt", "--texture-compress", "webp", "--texture-size", String(e.tex ?? 512)];

@@ -701,7 +701,7 @@ export class House {
     const size = new THREE.Vector3();
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      if (!mesh.isMesh || Array.isArray(mesh.material) || o.userData.ownShadow) return;
       const lit = (mesh.material as THREE.MeshStandardMaterial).isMeshStandardMaterial || (mesh.material as THREE.MeshLambertMaterial).isMeshLambertMaterial;
       mesh.receiveShadow = !!lit;
       if (!lit || mesh.geometry.type === "PlaneGeometry" || mesh.material.transparent) return;
