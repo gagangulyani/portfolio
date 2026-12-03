@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Assets, uvMetres } from "./assets";
 
 // a loader whose loads resolve (or fail) only when the test says so
@@ -164,6 +164,66 @@ describe("assets", () => {
     part.geometry.computeBoundingBox();
     expect(part.geometry.boundingBox!.max.x).toBeCloseTo(3);
     expect(part.geometry.boundingBox!.min.x).toBeCloseTo(-3);
+  });
+
+  it("gives up waiting after the cap when a load never answers (a stalled fetch), so the door still opens", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeLoader();
+      const a = new Assets(f.loader);
+      a.scope("studio", () => a.model("mic"));
+      a.start(["studio"]);
+      let open = false;
+      void a.ready("studio", 45000).then(() => (open = true));
+      await vi.advanceTimersByTimeAsync(44000);
+      expect(open).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(open).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forgets a disposed house's requests (nothing of it is kept or started), but still fetches each file once", async () => {
+    const f = fakeLoader();
+    const a = new Assets(f.loader);
+    const old = a.scope("hall", () => a.model("plant"));
+    a.scope("studio", () => a.model("mic"));
+    a.start(["hall"]);
+    a.clear();
+    a.start(["studio"]);
+    expect(f.asked).toEqual(["/house/models/plant.glb"]); // the old studio request is gone, not started
+    expect(a.progress("studio")).toBe(1);
+    const again = a.scope("hall", () => a.model("plant"));
+    a.start(["hall"]);
+    f.finish("/house/models/plant.glb");
+    await a.ready("hall");
+    expect(again.children).toHaveLength(1);
+    expect(f.asked.filter((u) => u.endsWith("plant.glb"))).toHaveLength(1);
+    void old;
+  });
+
+  it("passes every model map and surface map through the shrink step (phones get smaller pictures)", async () => {
+    const f = fakeLoader();
+    const small = { width: 256, height: 256 };
+    const a = new Assets(f.loader, "/house/", () => small);
+    const g = a.scope("hall", () => a.model("vase"));
+    const m = a.scope("hall", () => a.surface("oak"));
+    a.start(["hall"]);
+    const tex = new THREE.Texture({ width: 1024, height: 1024 });
+    f.finish("/house/models/vase.glb", new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: tex, normalMap: tex }))));
+    ["diff", "nor", "rough"].forEach((k) => {
+      const t = new THREE.Texture({ width: 512, height: 512 });
+      f.finish(`/house/tex/oak_${k}.webp`, t);
+    });
+    await a.ready("hall");
+    let mesh: THREE.Mesh | undefined;
+    g.traverse((o) => (o as THREE.Mesh).isMesh && (mesh = o as THREE.Mesh));
+    const mat = mesh!.material as THREE.MeshStandardMaterial;
+    expect(mat.map!.image).toBe(small);
+    expect(mat.normalMap!.image).toBe(small);
+    expect(m.map!.image).toBe(small);
+    expect(m.roughnessMap!.image).toBe(small);
   });
 
   it("is ready at once for a room that asked for nothing", async () => {

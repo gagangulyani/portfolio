@@ -7,7 +7,7 @@ import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
-import { Sharpness, doorGoal, fovFor, phoneSpot, stopAt } from "./view";
+import { Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
@@ -105,6 +105,8 @@ export class House {
   private stick = { x: 0, y: 0 };
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
   /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
+  /** reduced motion: a tour cut waiting at a loading room's door for the room */
+  private cutTo: THREE.Vector3 | null = null;
   /** a gated room's outside windows, curtained, drawn while the room itself is not */
   private blinds = new Map<RoomId, THREE.Group>();
   private entered = new Set<RoomId>(["hall", "living", "work", "landing"]);
@@ -245,7 +247,8 @@ export class House {
       this.isReady = true;
       this.renderer.shadowMap.needsUpdate = true;
       if (GATED.includes(startRoom)) this.entered.add(startRoom);
-      GATED.forEach((id) => assets.ready(id).then(() => this.prepareRoom(id)));
+      // capped, so a fetch that stalls on a bad network cannot keep a door shut for good
+      GATED.forEach((id) => assets.ready(id, 60000).then(() => this.prepareRoom(id)));
       // the rooms behind doors, nearest first
       const near = (id: RoomId) => new THREE.Vector3(...spots.find((s) => s.room === id)!.pos).distanceTo(this.pos);
       assets.start([...GATED].sort((x, y) => near(x) - near(y)));
@@ -527,11 +530,15 @@ export class House {
     }
     pts.push(target);
     if (this.reduce) {
-      this.pos.copy(target);
+      const ready = this.canEnter(target.x, target.y, target.z);
+      const door = isHall(to) ? undefined : byId(to).door!.outside;
+      this.pos.set(...reducedJump(target.toArray(), ready, door));
       if (yaw !== undefined) this.yaw = yaw;
       if (pitch !== undefined) this.pitch = pitch;
       this.path = [];
-      this.afterArrive();
+      // still loading: stand at the door; walk() makes the cut once the room is ready
+      this.cutTo = ready ? null : target.clone();
+      if (ready) this.afterArrive();
       return;
     }
     this.path = pts.map((p, i) => (i === pts.length - 1 ? { to: p, yaw, pitch } : { to: p }));
@@ -548,6 +555,13 @@ export class House {
   }
 
   private walk(dt: number) {
+    if (this.cutTo) {
+      if (!this.canEnter(this.cutTo.x, this.cutTo.y, this.cutTo.z)) return;
+      this.pos.copy(this.cutTo);
+      this.cutTo = null;
+      this.afterArrive();
+      return;
+    }
     if (this.introWait > 0) {
       this.introWait -= dt;
       return;
@@ -810,6 +824,7 @@ export class House {
     this.stopTour();
     this.introWait = 0;
     if (this.path.length) this.path = [];
+    this.cutTo = null;
     this.turnGoal = null;
     this.cb.onSpot(null);
   }
@@ -970,6 +985,8 @@ export class House {
     cancelAnimationFrame(this.raf);
     this.running = false;
     this.cleanups.forEach((c) => c());
+    // the shared asset store would otherwise hold this whole scene through its requests
+    houseAssets().clear();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.geometry) return;

@@ -37,7 +37,18 @@ export class Assets {
   constructor(
     private loader: Loader,
     private base = "/house/",
+    /** makes a model's or surface's picture smaller (phones); applied once per file, as it arrives */
+    private shrink: (image: unknown) => unknown = (i) => i,
   ) {}
+
+  private small(t: THREE.Texture | null | undefined) {
+    if (!t?.image) return;
+    const s = this.shrink(t.image);
+    if (s !== t.image) {
+      t.image = s;
+      t.needsUpdate = true;
+    }
+  }
 
   /** Run `fn` with every request it makes filed under `id` (a room, or "outside"/"skin"). */
   scope<T>(id: string, fn: () => T): T {
@@ -75,7 +86,7 @@ export class Assets {
     const g = new THREE.Group();
     g.name = `model:${name}`;
     this.request(async () => {
-      const src = await this.fetch(`${this.base}models/${name}.glb`, this.loader.model);
+      const src = await this.fetch(`${this.base}models/${name}.glb`, (u) => this.loader.model(u).then((m) => this.shrinkModel(m)));
       const copy = src.clone(true);
       const shadow = opts.shadow ?? true;
       copy.traverse((o) => {
@@ -103,7 +114,9 @@ export class Assets {
     const repeat = 1 / (o.tile ?? 1);
     MAPS.forEach((k) =>
       this.request(async () => {
-        const src = await this.fetch(`${this.base}tex/${name}_${k}.webp`, this.loader.texture);
+        const src = await this.fetch(`${this.base}tex/${name}_${k}.webp`, (u) =>
+          this.loader.texture(u).then((t) => (this.small(t), t)),
+        );
         const t = src.clone();
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.repeat.set(repeat, repeat);
@@ -145,7 +158,7 @@ export class Assets {
     const g = new THREE.Group();
     g.name = `instances:${name}`;
     this.request(async () => {
-      const src = await this.fetch(`${this.base}models/${name}.glb`, this.loader.model);
+      const src = await this.fetch(`${this.base}models/${name}.glb`, (u) => this.loader.model(u).then((m) => this.shrinkModel(m)));
       src.updateMatrixWorld(true);
       src.traverse((o) => {
         const mesh = o as THREE.Mesh;
@@ -158,6 +171,27 @@ export class Assets {
       });
     });
     return g;
+  }
+
+  private shrinkModel(m: THREE.Object3D) {
+    const seen = new Set<THREE.Texture>();
+    m.traverse((o) => {
+      const mats = (o as THREE.Mesh).material;
+      (Array.isArray(mats) ? mats : mats ? [mats] : []).forEach((mt) =>
+        Object.values(mt).forEach((v) => {
+          if ((v as THREE.Texture)?.isTexture && !seen.has(v)) {
+            seen.add(v);
+            this.small(v);
+          }
+        }),
+      );
+    });
+    return m;
+  }
+
+  /** Forget every request (a house was taken down): its groups and materials can go; fetched files stay cached. */
+  clear() {
+    this.reqs.clear();
   }
 
   /** Begin loading these scopes (nothing loads before this). */
@@ -176,9 +210,10 @@ export class Assets {
     );
   }
 
-  /** Resolves when everything `id` asked for has loaded or failed. */
-  ready(id: string): Promise<void> {
-    return Promise.all((this.reqs.get(id) ?? []).map((r) => r.done)).then(() => {});
+  /** Resolves when everything `id` asked for has loaded or failed, or after `capMs` if given (a fetch that stalls). */
+  ready(id: string, capMs?: number): Promise<void> {
+    const all = Promise.all((this.reqs.get(id) ?? []).map((r) => r.done)).then(() => {});
+    return capMs === undefined ? all : Promise.race([all, new Promise<void>((ok) => setTimeout(ok, capMs))]);
   }
 
   /** 0..1: how much of what `id` asked for has settled. */
@@ -212,10 +247,28 @@ function realLoader(): Loader {
   };
 }
 
+/**
+ * On phones, pictures of models and surfaces at most `max` px a side: drawn smaller onto a canvas (a canvas keeps the
+ * texture's own flipY, so nothing turns over). Saves about 110 MB of GPU memory once every room is in.
+ */
+export function shrinkTo(max: number) {
+  return (img: unknown) => {
+    const i = img as { width: number; height: number };
+    if (!i?.width || Math.max(i.width, i.height) <= max) return img;
+    const k = max / Math.max(i.width, i.height);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(i.width * k));
+    c.height = Math.max(1, Math.round(i.height * k));
+    c.getContext("2d")!.drawImage(img as CanvasImageSource, 0, 0, c.width, c.height);
+    return c;
+  };
+}
+
 let shared: Assets | null = null;
 /** The house's asset store (made on first use, so tests that never load anything need no loader). */
 export function houseAssets() {
-  return (shared ??= new Assets(realLoader()));
+  const phone = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+  return (shared ??= new Assets(realLoader(), "/house/", phone ? shrinkTo(256) : undefined));
 }
 export const model = (name: string, opts?: ModelOpts) => houseAssets().model(name, opts);
 export const surface = (name: string, o?: SurfaceOpts) => houseAssets().surface(name, o);

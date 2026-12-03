@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Sharpness, doorGoal, fitSize, fovFor, phoneSpot, photoFade, stopAt } from "./view";
+import { Sharpness, doorGoal, fitSize, fovFor, phoneSpot, photoFade, reducedJump, stopAt } from "./view";
 
 const hFov = (v: number, aspect: number) => (2 * Math.atan(Math.tan((v * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
@@ -121,5 +121,15 @@ describe("doorGoal", () => {
   it("closes when you walk away, ready or not", () => {
     expect(doorGoal(false, true, 1)).toBe(0);
     expect(doorGoal(false, false, 0)).toBe(0);
+  });
+});
+
+describe("reducedJump", () => {
+  it("with reduced motion, jumps straight to a ready room, but to its door while it is still loading", () => {
+    const target: [number, number, number] = [-5.75, 4.7, -2.2];
+    const door: [number, number, number] = [-2.2, 4.7, -3.2];
+    expect(reducedJump(target, true, door)).toEqual(target);
+    expect(reducedJump(target, false, door)).toEqual(door);
+    expect(reducedJump(target, false, undefined)).toEqual(target); // no door: nothing to wait at
   });
 });

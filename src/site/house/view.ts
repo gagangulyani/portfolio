@@ -89,3 +89,11 @@ export function doorGoal(near: boolean, ready: boolean, a: number): 0 | 1 {
   if (!near) return 0;
   return ready || a > 0.5 ? 1 : 0;
 }
+
+/**
+ * With reduced motion a tour jump is a cut, not a walk. Into a room still loading it cuts to the room's door (where
+ * a walk would wait) instead; House cuts the rest of the way once the room is ready.
+ */
+export function reducedJump<T extends readonly number[]>(target: T, ready: boolean, door: T | undefined): T {
+  return ready || !door ? target : door;
+}

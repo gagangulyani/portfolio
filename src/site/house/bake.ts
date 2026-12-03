@@ -23,6 +23,8 @@ export function mergeStatic(
     // glass must sort against what is behind it; flat overlays that write no depth can share a draw call
     if (Array.isArray(m.material) || (m.material.transparent && m.material.depthWrite)) return;
     if (m.matrixWorld.determinant() < 0 || keep(m)) return;
+    // hidden now means something shows it later (a load bar, a flame): merged, it would show always
+    for (let p: THREE.Object3D | null = m; p && p !== root; p = p.parent) if (!p.visible) return;
     const g = m.geometry;
     if (!ATTRS.every((a) => g.getAttribute(a)) || g.morphAttributes.position) return;
     const ghost = m.raycast !== THREE.Mesh.prototype.raycast;

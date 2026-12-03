@@ -35,6 +35,25 @@ describe("mergeStatic", () => {
     expect(after.max.toArray()).toEqual(before.max.toArray());
   });
 
+  it("leaves hidden meshes, and meshes in hidden groups, as they are: something shows them later", () => {
+    const root = new THREE.Group();
+    const gold = new THREE.MeshBasicMaterial();
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), gold);
+    bar.visible = false;
+    const shut = new THREE.Group();
+    shut.visible = false;
+    const inShut = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), gold);
+    shut.add(inShut);
+    const shown = [0, 1].map(() => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), gold));
+    root.add(bar, shut, ...shown);
+
+    mergeStatic(root, () => false);
+
+    expect(bar.parent).toBe(root);
+    expect(inShut.parent).toBe(shut);
+    expect(meshes(root).filter((m) => m.visible && m.parent!.visible)).toHaveLength(1); // the two shown ones, merged
+  });
+
   it("merges unraycastable meshes only with each other, and the result stays unraycastable", () => {
     const root = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial();
