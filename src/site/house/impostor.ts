@@ -47,6 +47,19 @@ export function viewIndex(bearing: number, views: number) {
 }
 
 /**
+ * The two pictures to show for a camera at `bearing`: view `a` (the one baked at or just before it) and the next,
+ * `b`, mixed by `t`. Near a baked bearing only that view shows; across the middle of the step between two bakes it
+ * crossfades, so walking past a tree never snaps its picture. The card's shader does the same sums.
+ */
+export function viewBlend(bearing: number, views: number) {
+  const f = bearing / (TAU / views);
+  const fl = Math.floor(f);
+  const a = ((fl % views) + views) % views;
+  const x = Math.min(1, Math.max(0, (f - fl - 0.3) / 0.4));
+  return { a, b: (a + 1) % views, t: x * x * (3 - 2 * x) };
+}
+
+/**
  * Photograph `model` from `views` bearings around it, level, with an orthographic camera, into one strip
  * (`size` px tall, each view as wide as the tree's footprint). Soft even light, so the card can be lit again in
  * the scene. Transparent pixels take the colour of their nearest leaf, so the strip has no dark fringe when it is
@@ -143,7 +156,17 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
     impD.y = 0.0;
     impD = length(impD) > 1e-4 ? normalize(impD) : vec3(0.0, 0.0, 1.0);
   `;
+  const vary = "varying vec2 vImpUv2;\nvarying float vImpT;\n";
+  shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${vary}`).replace(
+    "#include <map_fragment>",
+    /* glsl */ `
+    #ifdef USE_MAP
+      diffuseColor *= mix(texture2D(map, vMapUv), texture2D(map, vImpUv2), vImpT);
+    #endif
+    `,
+  );
   shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>\n${vary}`)
     .replace(
       "#include <beginnormal_vertex>",
       // lit as a rounded crown: mostly from above, partly toward you
@@ -158,13 +181,18 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
       float impS = length(instanceMatrix[1].xyz);
       float impYaw = atan(-instanceMatrix[0].z, instanceMatrix[0].x);
       float impStep = 6.28318530718 / ${views.toFixed(1)};
-      float impK = mod(floor((atan(impD.x, impD.z) - impYaw) / impStep + 0.5), ${views.toFixed(1)});
+      // the two views either side of your bearing, crossfaded across the middle of the step (as viewBlend)
+      float impF = (atan(impD.x, impD.z) - impYaw) / impStep;
+      float impA = mod(floor(impF), ${views.toFixed(1)});
+      float impB = mod(impA + 1.0, ${views.toFixed(1)});
+      vImpT = smoothstep(0.3, 0.7, fract(impF));
       vec3 impRight = vec3(impD.z, 0.0, -impD.x);
       vec3 impP = impC.xyz + impRight * transformed.x * impS + vec3(0.0, transformed.y * impS, 0.0);
       vec4 mvPosition = viewMatrix * vec4(impP, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       #ifdef USE_MAP
-      vMapUv = vec2((impK + uv.x) / ${views.toFixed(1)}, uv.y);
+      vMapUv = vec2((impA + uv.x) / ${views.toFixed(1)}, uv.y);
+      vImpUv2 = vec2((impB + uv.x) / ${views.toFixed(1)}, uv.y);
       #endif
       `,
     );
