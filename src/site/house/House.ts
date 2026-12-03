@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LightPool } from "./lightpool";
 import { houseAssets, surface, uvTimes } from "./assets";
 import { buildFacade } from "./rooms/facade";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -302,6 +303,8 @@ export class House {
 
   private introWait = 0;
   private pool: THREE.PointLight[] = [];
+  // which lamp each light in the pool shows, fading as lamps come and go
+  private lamps = new LightPool<LightDef>(5, 0.45);
   private daylight: Daylight;
   private lightMode: LightMode = "auto";
   private sides: Side[] = [];
@@ -370,14 +373,21 @@ export class House {
       return d - (same ? 6 : 0);
     };
     cands.sort((a, b) => w(a) - w(b));
-    this.pool.forEach((pl, i) => {
-      const l = cands[i];
-      if (!l) return void (pl.userData.base = pl.intensity = 0);
+    this.lamps.want(cands);
+  }
+
+  /** Put each slot's lamp in its light, at its fading strength (all at once before the house shows, or with reduced motion). */
+  private lightLamps(dt: number) {
+    if (this.reduce || !this.isReady) this.lamps.settle();
+    const lamps = this.daylight.current.lamps;
+    this.lamps.step(dt).forEach((s, i) => {
+      const pl = this.pool[i];
+      const l = s.id;
+      if (!l) return void (pl.intensity = 0);
       pl.position.set(...l.pos);
       pl.color.set(l.color);
-      pl.userData.base = l.intensity;
-      pl.intensity = l.intensity * this.daylight.current.lamps;
       pl.distance = l.distance;
+      pl.intensity = l.intensity * lamps * s.level;
     });
   }
 
@@ -953,8 +963,7 @@ export class House {
     this.daylight.update(dt);
     this.sides.forEach((side) => side.update(t, dt));
     this.rays.update(t);
-    const lamps = this.daylight.current.lamps;
-    this.pool.forEach((pl) => (pl.intensity = (pl.userData.base ?? 0) * lamps));
+    this.lightLamps(dt);
 
     // subtle head bob while walking
     const walking = this.path.length > 0 || (this.keys.size > 0 && dt > 0);
