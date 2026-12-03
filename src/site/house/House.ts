@@ -120,11 +120,12 @@ export class House {
   private run = false;
   /** the mouse is taken: it looks, and a click uses what the dot in the middle is on */
   private locked = false;
+  /** taken without the browser's pointer lock (it refused): the cursor hidden over the house, Esc gives it back */
+  private soft = false;
+  private wantLock = false;
   /** what the dot is on, checked ten times a second rather than every frame */
   private aim: Hot | null = null;
   private aimWait = 0;
-  /** the dot is the cursor (a computer's cursor hidden): it aims where the mouse is, not at the middle */
-  private aimPoint: { x: number; y: number } | null = null;
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
   /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
   /** reduced motion: a tour cut waiting at a loading room's door for the room */
@@ -708,17 +709,19 @@ export class House {
       const rect = el.getBoundingClientRect();
       const opened = this.clickAt(e.clientX - rect.left, e.clientY - rect.top);
       // a computer's click also takes the mouse for game-style look, unless it opened something to read or click
-      if (e.pointerType === "mouse" && !opened && !this.aimPoint && el.requestPointerLock) void Promise.resolve(el.requestPointerLock()).catch(() => {});
+      if (e.pointerType === "mouse" && !opened) this.lockMouse();
     };
     const lockChange = () => {
-      this.locked = document.pointerLockElement === el;
-      if (this.locked) {
-        this.hoverAt = null;
-        this.drag = null;
-        this.cb.onHover(null, 0, 0);
-      }
-      el.style.cursor = "";
-      this.cb.onLock?.(this.locked);
+      const real = document.pointerLockElement === el;
+      if (real) this.soft = false;
+      if (real || !this.soft) this.looking(real);
+    };
+    // the browser would not lock the pointer: look with the mouse anyway, the cursor hidden, until Esc
+    const lockError = () => {
+      if (!this.wantLock) return;
+      this.wantLock = false;
+      this.soft = true;
+      this.looking(true);
     };
     const cancel = (e: PointerEvent) => {
       if (this.drag?.id === e.pointerId) this.drag = null;
@@ -730,6 +733,7 @@ export class House {
       const t = e.target as HTMLElement;
       if (!this.onScreen || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
       const k = e.key.toLowerCase();
+      if (k === "escape" && this.soft) return this.releaseMouse();
       if (t !== el && t !== document.body) return; // don't hijack keys meant for buttons
       if (k === "shift") return void (this.run = true);
       if ((k === "e" || k === "enter") && !e.repeat) {
@@ -750,6 +754,7 @@ export class House {
     const blur = () => {
       this.keys.clear();
       this.run = false;
+      if (this.soft) this.releaseMouse();
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
@@ -760,9 +765,11 @@ export class House {
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
     document.addEventListener("pointerlockchange", lockChange);
+    document.addEventListener("pointerlockerror", lockError);
     this.cleanups.push(() => {
       document.removeEventListener("pointerlockchange", lockChange);
-      if (document.pointerLockElement === el) document.exitPointerLock();
+      document.removeEventListener("pointerlockerror", lockError);
+      this.releaseMouse();
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
@@ -901,16 +908,37 @@ export class House {
     this.stick = { x, y };
   }
 
-  /**
-   * The dot is the cursor: aim where the mouse is (canvas pixels), or null to aim at the middle again. While it is,
-   * a click never takes the mouse, and the dot's prompt stands in for the hover label.
-   */
-  aimAt(p: { x: number; y: number } | null) {
-    if (p && !this.aimPoint) {
-      this.hovered = null;
+  /** Take the mouse for game-style look (the bar's button; a click on the house does the same). Esc gives it back. */
+  lockMouse() {
+    const el = this.renderer.domElement;
+    if (this.locked) return;
+    if (!el.requestPointerLock) {
+      this.soft = true;
+      return this.looking(true);
+    }
+    this.wantLock = true;
+    void Promise.resolve(el.requestPointerLock()).catch(() => {});
+  }
+
+  /** Give the mouse back. */
+  releaseMouse() {
+    if (document.pointerLockElement === this.renderer.domElement) return document.exitPointerLock();
+    if (!this.soft) return;
+    this.soft = false;
+    this.looking(false);
+  }
+
+  private looking(on: boolean) {
+    this.wantLock = false;
+    this.locked = on;
+    const el = this.renderer.domElement;
+    if (on) {
+      this.hoverAt = null;
+      this.drag = null;
       this.cb.onHover(null, 0, 0);
     }
-    this.aimPoint = p;
+    el.style.cursor = on && this.soft ? "none" : "";
+    this.cb.onLock?.(on);
   }
 
   /** Touch look stick, each axis -1..1 (y down). */
@@ -957,7 +985,7 @@ export class House {
     this.cb.onAction(h.action, h.label, h.blurb, direct);
     if ("beat" in h.action) return false; // the record player just plays
     // its card has buttons: give the mouse back to press them
-    if (this.locked) document.exitPointerLock();
+    this.releaseMouse();
     return true;
   }
 
@@ -1077,13 +1105,10 @@ export class House {
     // what the dot in the middle is on, within reach
     this.aimWait -= dt;
     if (this.aimWait <= 0 && this.cb.onAim) {
-      // the dot as the cursor moves with the hand, so it is checked more often
-      this.aimWait = this.aimPoint ? 0.05 : 0.1;
+      this.aimWait = 0.1;
       const el = this.renderer.domElement;
-      const at = this.aimPoint ?? { x: el.clientWidth / 2, y: el.clientHeight / 2 };
-      const hit = this.pick(at.x, at.y);
-      // a cursor offers anything it can click; the dot in the middle only what is within reach, as in a game
-      const h = hit && (this.aimPoint || inReach(hit.distance)) ? this.hotOf(hit.object) : null;
+      const hit = this.pick(el.clientWidth / 2, el.clientHeight / 2);
+      const h = hit && inReach(hit.distance) ? this.hotOf(hit.object) : null;
       if (h !== this.aim) {
         this.aim = h;
         this.cb.onAim(h ? { verb: verbFor(h.action), label: h.label, action: h.action } : null);
@@ -1091,7 +1116,7 @@ export class House {
     }
 
     // hover
-    if (this.hoverAt && !this.drag && !this.aimPoint) {
+    if (this.hoverAt && !this.drag) {
       const hit = this.pick(this.hoverAt.x, this.hoverAt.y);
       const h = hit ? this.hotOf(hit.object) : null;
       if (h !== this.hovered) {

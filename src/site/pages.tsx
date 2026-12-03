@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { REMINDER_KEY, dayKey, reminderFor, shouldShowToday, type Reminder } from "./stoic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Crosshair, Gamepad2, Hand, Mouse, MousePointer2, Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
+import { Crosshair, Gamepad2, Hand, Mouse, Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
 import { HUD_KEY, START, hudShown, learn, padKey, promptLabel, showing, type Coach, type PadKey } from "./controls";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
 import { PageHead, VIEW_KEY } from "./Layout";
@@ -95,15 +95,6 @@ function firstVisit() {
   return firstPick;
 }
 const isTouch = () => typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
-const CURSOR_KEY = "house-cursor";
-/** a computer's cursor hidden, the dot standing in for it */
-const readCross = () => {
-  try {
-    return localStorage.getItem(CURSOR_KEY) === "dot";
-  } catch {
-    return false;
-  }
-};
 const readHud = () => {
   try {
     return hudShown(localStorage.getItem(HUD_KEY));
@@ -116,7 +107,7 @@ const readHud = () => {
  * A computer's controls, game style, as a strip of keycaps that light as you press them: WASD moves, the mouse looks
  * (once a click has taken it), Shift runs, E uses what the dot is on, Esc gives the mouse back.
  */
-function HintStrip({ locked, cross }: { locked: boolean; cross: boolean }) {
+function HintStrip({ locked }: { locked: boolean }) {
   const [down, setDown] = useState<ReadonlySet<PadKey>>(new Set());
   useEffect(() => {
     const set = (e: KeyboardEvent, on: boolean) => {
@@ -148,7 +139,7 @@ function HintStrip({ locked, cross }: { locked: boolean; cross: boolean }) {
   return (
     <div className="hint-strip" role="note" aria-label="Controls">
       <span className="hint"><span className="hint-keys">{cap("w", "W")}{cap("a", "A")}{cap("s", "S")}{cap("d", "D")}</span>Move</span>
-      <span className="hint"><Mouse size={16} aria-hidden="true" />{locked ? "Look" : cross ? "Drag to look" : "Click to look"}</span>
+      <span className="hint"><Mouse size={16} aria-hidden="true" />{locked ? "Look" : "Click to look"}</span>
       <span className="hint">{cap("shift", "Shift")}Run</span>
       <span className="hint"><kbd className="cap">E</kbd>Use</span>
       {locked && <span className="hint"><kbd className="cap cap-wide">Esc</kbd>Free mouse</span>}
@@ -194,26 +185,7 @@ export function Home() {
   // game style: what the dot in the middle is on, and whether a computer's mouse is taken for looking
   const [aim, setAim] = useState<{ verb: string; label: string; action: Action } | null>(null);
   const aimLabel = aim ? promptLabel(aim.action, aim.label, pages) : "";
-  // the dot as the cursor: it follows the mouse (moved straight on the page, no re-render) and aims where it is
-  const [cross, setCross] = useState(() => !isTouch() && readCross());
-  const reticle = useRef<HTMLDivElement>(null);
-  const toggleCross = () => {
-    const on = !cross;
-    setCross(on);
-    if (!on) api.current?.aimAt(null);
-    try {
-      localStorage.setItem(CURSOR_KEY, on ? "dot" : "arrow");
-    } catch {
-      /* private mode: just for this visit */
-    }
-  };
-  const followMouse = (e: React.PointerEvent<HTMLElement>) => {
-    if (!cross || e.pointerType !== "mouse") return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
-    if (reticle.current) reticle.current.style.transform = `translate(${x}px, ${y}px)`;
-    api.current?.aimAt({ x, y });
-  };
+
   const navigate = useNavigate();
   const [locked, setLocked] = useState(false);
   const tried = (what: "look" | "stick") => setCoach((c) => (c.open ? learn(c, what) : c));
@@ -302,7 +274,7 @@ export function Home() {
 
   return (
     <>
-      <section className={`house${hud ? " hud-on" : ""}${touch ? " is-touch" : ""}${cross ? " cross-cursor" : ""}`} onPointerMove={followMouse} onPointerDown={(e) => (e.target as HTMLElement).tagName === "CANVAS" && tried("look")}>
+      <section className={`house${hud ? " hud-on" : ""}${touch ? " is-touch" : ""}`} onPointerDown={(e) => (e.target as HTMLElement).tagName === "CANVAS" && tried("look")}>
         <Suspense fallback={null}>
           <HouseCanvas className="house-canvas" api={api} callbacks={callbacks} start={start} />
         </Suspense>
@@ -320,9 +292,9 @@ export function Home() {
             “{today.text.length > 120 ? today.card ?? today.text : today.text}” <span className="house-today-by">— {today.author}</span>
           </p>
         ) : null}
-        {!touch && hud && !map && <HintStrip locked={locked} cross={cross} />}
-        {(hud || cross) && !map && (
-          <div ref={reticle} className={`reticle${aim ? " on" : ""}${cross ? " free" : ""}`} aria-hidden="true">
+        {!touch && hud && !map && <HintStrip locked={locked} />}
+        {(hud || locked) && !map && (
+          <div className={aim ? "reticle on" : "reticle"} aria-hidden="true">
             {aim && !touch && (
               <p className="aim-prompt"><kbd className="cap">E</kbd><strong>{aim.verb}</strong><span>{aimLabel}</span></p>
             )}
@@ -408,8 +380,8 @@ export function Home() {
             <span className="wide" aria-hidden="true">{playing ? "Stop the beat" : "Play a beat"}</span>
           </button>
           {!touch && (
-            <button type="button" className="btn btn-line btn-icon" aria-label={cross ? "Show the cursor" : "Hide the cursor, use the dot"} title={cross ? "Show the cursor" : "Hide the cursor, use the dot"} aria-pressed={cross} onClick={toggleCross}>
-              {cross ? <Crosshair size={18} aria-hidden="true" /> : <MousePointer2 size={18} aria-hidden="true" />}
+            <button type="button" className="btn btn-line btn-icon" aria-label="Hide the cursor: the mouse looks around (Esc to stop)" title="Hide the cursor: the mouse looks around (Esc to stop)" onClick={() => api.current?.lockMouse()}>
+              <Crosshair size={18} aria-hidden="true" />
             </button>
           )}
           <button type="button" className="btn btn-line btn-icon" aria-label={hud ? "Hide controls" : "Show controls"} title={hud ? "Hide controls" : "Show controls"} aria-pressed={hud} onClick={toggleHud}>

@@ -411,9 +411,6 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   background: rgba(239,232,218,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45);
   transition: width .12s ease, height .12s ease, margin .12s ease, background .12s ease;
 }
-/* the dot as the cursor: placed at the mouse (a transform set as it moves), the system cursor hidden over the house */
-.reticle.free { left: 0; top: 0; transform: translate(50vw, 50vh); will-change: transform; }
-.house.cross-cursor canvas { cursor: none !important; }
 .reticle.on { width: 18px; height: 18px; margin: -9px 0 0 -9px; background: transparent; border: 2px solid var(--brass); box-shadow: 0 0 10px rgba(201,164,92,.6), inset 0 0 0 1px rgba(0,0,0,.3); }
 .aim-prompt, .aim-act {
   position: absolute; left: 50%; top: calc(50% + 1.6rem); transform: translateX(-50%); white-space: nowrap;
