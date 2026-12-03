@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { hudShown, learn, padKey, showing, stickLook, START } from "./controls";
+import { REACH, RUN, hudShown, inReach, learn, mouseLook, padKey, showing, stickLook, START, verbFor } from "./controls";
 
 describe("padKey", () => {
-  it("names the key an on-screen keycap stands for: WASD and the four arrows, any case", () => {
-    expect(["w", "W", "a", "s", "d"].map(padKey)).toEqual(["w", "w", "a", "s", "d"]);
-    expect(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(padKey)).toEqual(["arrowup", "arrowdown", "arrowleft", "arrowright"]);
+  it("names the key a hint-strip keycap stands for: WASD and Shift, any case", () => {
+    expect(["w", "W", "a", "s", "d", "Shift"].map(padKey)).toEqual(["w", "w", "a", "s", "d", "shift"]);
     expect(padKey("q")).toBeNull();
+  });
+});
+
+describe("mouseLook", () => {
+  it("turns the way the mouse moves, as in a game: right turns right, up looks up", () => {
+    expect(mouseLook(10, 0).yaw).toBeLessThan(0);
+    expect(mouseLook(-10, 0).yaw).toBeGreaterThan(0);
+    expect(mouseLook(0, -10).pitch).toBeGreaterThan(0);
+    expect(mouseLook(0, 0)).toEqual({ yaw: 0, pitch: 0 });
+  });
+});
+
+describe("RUN", () => {
+  it("is faster than walking", () => {
+    expect(RUN).toBeGreaterThan(1);
   });
 });
 
@@ -40,5 +54,19 @@ describe("controls coach", () => {
     c = learn(c, "look");
     expect(c.open).toBe(false);
     expect(showing(c)).toEqual({ stick: false, look: false });
+  });
+});
+
+describe("the aim prompt", () => {
+  it("says what using the thing under the dot does", () => {
+    expect(verbFor({ spot: "studio" })).toBe("Go to");
+    expect(verbFor({ page: "/work" })).toBe("Open");
+    expect(verbFor({ href: "https://x.y", cta: "Listen on Spotify" })).toBe("Listen on Spotify");
+    expect(verbFor({ beat: true })).toBe("Play");
+    expect(verbFor({ note: true })).toBe("Read");
+  });
+  it("only offers things within reach", () => {
+    expect(inReach(REACH - 0.1)).toBe(true);
+    expect(inReach(REACH + 0.1)).toBe(false);
   });
 });

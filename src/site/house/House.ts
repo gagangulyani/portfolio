@@ -16,7 +16,7 @@ import { buildCalm, type Side } from "./rooms/calm";
 import { buildStorm } from "./rooms/storm";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
-import { stickLook } from "../controls";
+import { RUN, inReach, mouseLook, stickLook, verbFor } from "../controls";
 
 /** Seen from the porch, the hall or a window you can stand at: loaded before the house shows. */
 const ALWAYS = ["outside", "skin", "hall", "landing", "living", "work"];
@@ -25,7 +25,7 @@ export const GATED: RoomId[] = ["studio", "mosh", "contact"];
 const DOOR_NAME: Partial<Record<RoomId, string>> = { studio: "studio", mosh: "rooftop", contact: "garden room" };
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
-// or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
+// or use WASD / arrow keys (on a computer a click takes the mouse for game-style look, Esc gives it back). Paths between rooms go through doors and up the stairs.
 
 const SPEED = 2.6;
 
@@ -39,6 +39,10 @@ type Callbacks = {
   onLost: () => void;
   /** a door is waiting for its room to load ("Opening the studio…"), or null when none is */
   onLoading?: (text: string | null) => void;
+  /** what the dot in the middle is on, within reach: something to use ("Open", "Studio"), or null */
+  onAim?: (a: { verb: string; label: string } | null) => void;
+  /** the mouse was taken (game-style look) or given back (Esc) */
+  onLock?: (locked: boolean) => void;
 };
 
 /** Seconds the tour waits at each stop. */
@@ -111,6 +115,13 @@ export class House {
   private stick = { x: 0, y: 0 };
   /** On-screen look stick for touch, each axis -1..1 (y down): turns the view at a steady rate while held. */
   private look = { x: 0, y: 0 };
+  /** Shift held: run */
+  private run = false;
+  /** the mouse is taken: it looks, and a click uses what the dot in the middle is on */
+  private locked = false;
+  /** what the dot is on, checked ten times a second rather than every frame */
+  private aim: Hot | null = null;
+  private aimWait = 0;
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
   /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
   /** reduced motion: a tour cut waiting at a loading room's door for the room */
@@ -616,8 +627,9 @@ export class House {
       if (f || s) {
         const fx = -Math.sin(this.yaw);
         const fz = -Math.cos(this.yaw);
-        const nx = this.pos.x + (fx * f - fz * s) * SPEED * 0.8 * dt;
-        const nz = this.pos.z + (fz * f + fx * s) * SPEED * 0.8 * dt;
+        const v = SPEED * 0.8 * (this.run ? RUN : 1) * dt;
+        const nx = this.pos.x + (fx * f - fz * s) * v;
+        const nz = this.pos.z + (fz * f + fx * s) * v;
         const feet = this.pos.y - EYE;
         const tryMove = (x: number, z: number) => {
           const fl = floorAt(x, z, feet);
@@ -647,13 +659,25 @@ export class House {
     const el = this.renderer.domElement;
     el.style.touchAction = "none";
     el.tabIndex = 0;
-    el.setAttribute("aria-label", "A 3D house. Drag to look around, tap the floor to walk, or use the arrow keys.");
+    el.setAttribute("aria-label", "A 3D house. Drag to look around, tap the floor to walk, or use WASD and the arrow keys; E uses what the dot in the middle is on.");
     const down = (e: PointerEvent) => {
+      if (this.locked) {
+        // the mouse is taken: a click uses what the dot is on, or walks to the floor under it
+        if (e.button === 0) this.clickAt(el.clientWidth / 2, el.clientHeight / 2);
+        return;
+      }
       if (this.drag) return; // one finger looks; others (the stick) do their own thing
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
       el.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
+      if (this.locked) {
+        const t = mouseLook(e.movementX, e.movementY);
+        if (t.yaw || t.pitch) this.userTookOver();
+        this.yaw += t.yaw;
+        this.pitch = THREE.MathUtils.clamp(this.pitch + t.pitch, -0.9, 0.9);
+        return;
+      }
       const rect = el.getBoundingClientRect();
       this.hoverAt = e.pointerType === "mouse" ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
       const d = this.drag;
@@ -677,7 +701,21 @@ export class House {
       if (!d || d.id !== e.pointerId) return;
       this.drag = null;
       el.style.cursor = "";
-      if (!d.moved) this.click(e);
+      if (d.moved) return;
+      const rect = el.getBoundingClientRect();
+      const opened = this.clickAt(e.clientX - rect.left, e.clientY - rect.top);
+      // a computer's click also takes the mouse for game-style look, unless it opened something to read or click
+      if (e.pointerType === "mouse" && !opened && el.requestPointerLock) void Promise.resolve(el.requestPointerLock()).catch(() => {});
+    };
+    const lockChange = () => {
+      this.locked = document.pointerLockElement === el;
+      if (this.locked) {
+        this.hoverAt = null;
+        this.drag = null;
+        this.cb.onHover(null, 0, 0);
+      }
+      el.style.cursor = "";
+      this.cb.onLock?.(this.locked);
     };
     const cancel = (e: PointerEvent) => {
       if (this.drag?.id === e.pointerId) this.drag = null;
@@ -689,15 +727,27 @@ export class House {
       const t = e.target as HTMLElement;
       if (!this.onScreen || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
       const k = e.key.toLowerCase();
-      if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) return;
       if (t !== el && t !== document.body) return; // don't hijack keys meant for buttons
+      if (k === "shift") return void (this.run = true);
+      if ((k === "e" || k === "enter") && !e.repeat) {
+        if (this.interact()) e.preventDefault();
+        return;
+      }
+      if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) return;
       e.preventDefault();
       if (!this.keys.size) this.userTookOver();
       this.path = [];
       this.keys.add(k);
     };
-    const ku = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
-    const blur = () => this.keys.clear();
+    const ku = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (k === "shift") this.run = false;
+      this.keys.delete(k);
+    };
+    const blur = () => {
+      this.keys.clear();
+      this.run = false;
+    };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
@@ -706,7 +756,10 @@ export class House {
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
+    document.addEventListener("pointerlockchange", lockChange);
     this.cleanups.push(() => {
+      document.removeEventListener("pointerlockchange", lockChange);
+      if (document.pointerLockElement === el) document.exitPointerLock();
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
@@ -851,14 +904,6 @@ export class House {
     this.look = { x, y };
   }
 
-  /** An on-screen keycap held or let go: the same as the key on a keyboard. */
-  press(key: string, down: boolean) {
-    if (!down) return void this.keys.delete(key);
-    if (!this.keys.size) this.userTookOver();
-    this.path = [];
-    this.keys.add(key);
-  }
-
   private userTookOver() {
     this.stopTour();
     this.introWait = 0;
@@ -885,33 +930,47 @@ export class House {
     return null;
   }
 
-  private click(e: PointerEvent) {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    const hit = this.pick(e.clientX - rect.left, e.clientY - rect.top);
-    if (!hit) return;
-    const h = this.hotOf(hit.object);
-    if (h) {
-      this.cb.onHover(null, 0, 0);
-      if ("spot" in h.action) {
-        this.stopTour();
-        this.goSpot(h.action.spot);
-      } else {
-        if ("note" in h.action) h.action.tap?.();
-        this.cb.onAction(h.action, h.label, h.blurb);
-      }
-      return;
+  /** Use a thing: go to its spot, or open what it shows. True if that put up something to read or click. */
+  private use(h: Hot) {
+    this.cb.onHover(null, 0, 0);
+    if ("spot" in h.action) {
+      this.stopTour();
+      this.goSpot(h.action.spot);
+      return false;
     }
+    if ("note" in h.action) h.action.tap?.();
+    this.cb.onAction(h.action, h.label, h.blurb);
+    if ("beat" in h.action) return false; // the record player just plays
+    // its card has buttons: give the mouse back to press them
+    if (this.locked) document.exitPointerLock();
+    return true;
+  }
+
+  /** E, Enter, or a phone's prompt button: use what the dot in the middle is on. False if it is on nothing. */
+  interact() {
+    if (!this.aim) return false;
+    this.use(this.aim);
+    return true;
+  }
+
+  /** A click or tap at (x, y) on the canvas. True if it opened something to read or click. */
+  private clickAt(x: number, y: number) {
+    const hit = this.pick(x, y);
+    if (!hit) return false;
+    const h = this.hotOf(hit.object);
+    if (h) return this.use(h);
     // walk to a spot on the floor
-    if (!hit.face) return;
+    if (!hit.face) return false;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
     if (n.y < 0.8) return;
     const p = hit.point;
     const level = p.y > 1.6 ? UP : 0;
     const fl = floorAt(p.x, p.z, level === UP && !inRect(p.x, p.z, STAIRS) ? UP : level);
-    if (fl === null || Math.abs(p.y - fl) > 0.15) return;
+    if (fl === null || Math.abs(p.y - fl) > 0.15) return false;
     this.stopTour();
     this.turnGoal = null;
     this.routeTo(new THREE.Vector3(p.x, fl + EYE, p.z));
+    return false;
   }
 
   // ---------- loop ----------
@@ -999,6 +1058,19 @@ export class House {
     const bob = walking && !this.reduce ? Math.sin(t * 9) * 0.012 : 0;
     this.camera.position.set(this.pos.x, this.pos.y + bob, this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
+
+    // what the dot in the middle is on, within reach
+    this.aimWait -= dt;
+    if (this.aimWait <= 0 && this.cb.onAim) {
+      this.aimWait = 0.1;
+      const el = this.renderer.domElement;
+      const hit = this.pick(el.clientWidth / 2, el.clientHeight / 2);
+      const h = hit && inReach(hit.distance) ? this.hotOf(hit.object) : null;
+      if (h !== this.aim) {
+        this.aim = h;
+        this.cb.onAim(h ? { verb: verbFor(h.action), label: h.label } : null);
+      }
+    }
 
     // hover
     if (this.hoverAt && !this.drag) {

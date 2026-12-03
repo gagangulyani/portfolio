@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { REMINDER_KEY, dayKey, reminderFor, shouldShowToday, type Reminder } from "./stoic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Gamepad2, Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
+import { Gamepad2, Hand, Mouse, Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
 import { HUD_KEY, START, hudShown, learn, padKey, showing, type Coach, type PadKey } from "./controls";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
 import { PageHead, VIEW_KEY } from "./Layout";
@@ -104,84 +104,46 @@ const readHud = () => {
 };
 
 /**
- * A computer's controls, game style: WASD bottom-left, the arrows bottom-right. Each keycap lights while its key is
- * held, on the keyboard or with the mouse, and holding it with the mouse walks or turns just as the key does.
+ * A computer's controls, game style, as a strip of keycaps that light as you press them: WASD moves, the mouse looks
+ * (once a click has taken it), Shift runs, E uses what the dot is on, Esc gives the mouse back.
  */
-function KeyPad({ api }: { api: MutableRefObject<House | null> }) {
+function HintStrip({ locked }: { locked: boolean }) {
   const [down, setDown] = useState<ReadonlySet<PadKey>>(new Set());
-  const mouse = useRef(new Set<PadKey>());
-  const light = (k: PadKey, on: boolean) =>
-    setDown((s) => {
-      if (s.has(k) === on) return s;
-      const n = new Set(s);
-      if (on) n.add(k);
-      else n.delete(k);
-      return n;
-    });
   useEffect(() => {
-    const kd = (e: KeyboardEvent) => {
+    const set = (e: KeyboardEvent, on: boolean) => {
       const k = padKey(e.key);
-      if (k) light(k, true);
+      if (!k) return;
+      setDown((s) => {
+        if (s.has(k) === on) return s;
+        const n = new Set(s);
+        if (on) n.add(k);
+        else n.delete(k);
+        return n;
+      });
     };
-    const ku = (e: KeyboardEvent) => {
-      const k = padKey(e.key);
-      if (k && !mouse.current.has(k)) light(k, false);
-    };
+    const kd = (e: KeyboardEvent) => set(e, true);
+    const ku = (e: KeyboardEvent) => set(e, false);
     const clear = () => setDown(new Set());
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", clear);
-    const held = mouse.current;
     return () => {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", clear);
-      held.forEach((k) => api.current?.press(k, false));
     };
-  }, [api]);
-  const hold = (k: PadKey, on: boolean) => {
-    if (on) mouse.current.add(k);
-    else if (!mouse.current.delete(k)) return;
-    api.current?.press(k, on);
-    light(k, on);
-  };
-  const cap = (k: PadKey, face: ReactNode, wide = false) => (
-    <button
-      type="button"
-      tabIndex={-1}
-      className={wide ? "cap cap-icon" : "cap"}
-      data-on={down.has(k) || undefined}
-      // keep focus where it is, so the real keys keep working
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        hold(k, true);
-      }}
-      onPointerUp={() => hold(k, false)}
-      onPointerCancel={() => hold(k, false)}
-      onLostPointerCapture={() => hold(k, false)}
-    >
-      {face}
-    </button>
+  }, []);
+  const cap = (k: PadKey, face: string) => (
+    <kbd className={k === "shift" ? "cap cap-wide" : "cap"} data-on={down.has(k) || undefined}>{face}</kbd>
   );
   return (
-    <>
-      <p className="sr-only" role="note">Move with W A S D. The up and down arrows walk, left and right turn. Drag to look around, click the floor or a door sign to go there.</p>
-      <div className="hud hud-left" aria-hidden="true">
-        <div className="caps">
-          <span />{cap("w", "W")}<span />
-          {cap("a", "A")}{cap("s", "S")}{cap("d", "D")}
-        </div>
-        <p className="hud-label"><strong>Move</strong><span>Drag to look · click to go</span></p>
-      </div>
-      <div className="hud hud-right" aria-hidden="true">
-        <p className="hud-label"><strong>Turn</strong><span>↑ ↓ walk</span></p>
-        <div className="caps">
-          <span />{cap("arrowup", <ArrowUp size={14} />, true)}<span />
-          {cap("arrowleft", <ArrowLeft size={14} />, true)}{cap("arrowdown", <ArrowDown size={14} />, true)}{cap("arrowright", <ArrowRight size={14} />, true)}
-        </div>
-      </div>
-    </>
+    <div className="hint-strip" role="note" aria-label="Controls">
+      <span className="hint"><span className="hint-keys">{cap("w", "W")}{cap("a", "A")}{cap("s", "S")}{cap("d", "D")}</span>Move</span>
+      <span className="hint"><Mouse size={16} aria-hidden="true" />{locked ? "Look" : "Click to look"}</span>
+      <span className="hint">{cap("shift", "Shift")}Run</span>
+      <span className="hint"><kbd className="cap">E</kbd>Use</span>
+      {locked && <span className="hint"><kbd className="cap cap-wide">Esc</kbd>Free mouse</span>}
+    </div>
   );
 }
 
@@ -220,6 +182,9 @@ export function Home() {
     }
   };
   const [coach, setCoach] = useState<Coach>(() => (firstVisit() ? START : { ...START, open: false }));
+  // game style: what the dot in the middle is on, and whether a computer's mouse is taken for looking
+  const [aim, setAim] = useState<{ verb: string; label: string } | null>(null);
+  const [locked, setLocked] = useState(false);
   const tried = (what: "look" | "stick") => setCoach((c) => (c.open ? learn(c, what) : c));
   const rings = showing(coach);
   // a stoic reminder for today: on the first visit of each local day it shows for 6 s
@@ -291,6 +256,8 @@ export function Home() {
       setLost(true);
     },
     onLoading: setLoading,
+    onAim: setAim,
+    onLock: setLocked,
   };
 
   const go = (id: string) => {
@@ -319,7 +286,20 @@ export function Home() {
             “{today.text.length > 120 ? today.card ?? today.text : today.text}” <span className="house-today-by">— {today.author}</span>
           </p>
         ) : null}
-        {!touch && hud && !map && <KeyPad api={api} />}
+        {!touch && hud && !map && <HintStrip locked={locked} />}
+        {hud && !map && (
+          <div className={aim ? "reticle on" : "reticle"} aria-hidden="true">
+            {aim && !touch && (
+              <p className="aim-prompt"><kbd className="cap">E</kbd><strong>{aim.verb}</strong><span>{aim.label}</span></p>
+            )}
+          </div>
+        )}
+        <p className="sr-only" aria-live="polite">{aim ? `${aim.verb} ${aim.label}: press E${touch ? " or tap the button" : ""}` : ""}</p>
+        {touch && hud && !map && aim && (
+          <button type="button" className="aim-act" onClick={() => api.current?.interact()}>
+            <Hand size={18} aria-hidden="true" /> <strong>{aim.verb}</strong><span>{aim.label}</span>
+          </button>
+        )}
 
         {/* a door waiting for its room: the brass line under the door shows it; this tells screen readers */}
         <p className="sr-only" aria-live="polite">{loading ?? ""}</p>

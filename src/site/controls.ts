@@ -1,11 +1,13 @@
-// The on-screen controls, game style. A computer gets keycaps along the bottom (WASD and the arrows) that light while
-// held and can be pressed with the mouse; a phone gets two sticks, look on the left and move on the right. A button in
-// the bar hides or shows them, remembered on this device. A phone's first visit also rings each stick until used.
+import type { Action } from "./house/rooms/shared";
+// The controls, game style. A computer: click the house to take the mouse, then the mouse looks, WASD moves, Shift
+// runs, a click goes to what the dot in the middle is on, and Esc gives the mouse back; a strip of keycaps that light
+// as you press them says so. A phone: two sticks, look on the left and move on the right. A button in the bar hides or
+// shows them, remembered on this device. A phone's first visit also rings each stick until used.
 
-export type PadKey = "w" | "a" | "s" | "d" | "arrowup" | "arrowdown" | "arrowleft" | "arrowright";
-const PAD = new Set<string>(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
+export type PadKey = "w" | "a" | "s" | "d" | "shift";
+const PAD = new Set<string>(["w", "a", "s", "d", "shift"]);
 
-/** The key an on-screen keycap stands for, from a KeyboardEvent's key. */
+/** The key a hint-strip keycap stands for, from a KeyboardEvent's key. */
 export function padKey(key: string): PadKey | null {
   const k = key.toLowerCase();
   return PAD.has(k) ? (k as PadKey) : null;
@@ -15,6 +17,16 @@ export const HUD_KEY = "house-hud";
 /** Shown unless the visitor hid them (stored "0"). */
 export function hudShown(stored: string | null) {
   return stored !== "0";
+}
+
+/** How much faster Shift walks. */
+export const RUN = 1.8;
+
+/** Radians per pixel of mouse movement while the mouse is taken. */
+const MOUSE = 0.0022;
+/** How far the mouse moving (dx, dy) pixels (y down) turns the view: right turns right, up looks up. */
+export function mouseLook(dx: number, dy: number) {
+  return { yaw: dx ? -dx * MOUSE : 0, pitch: dy ? -dy * MOUSE : 0 };
 }
 
 /** Turn rates of the look stick, radians a second at full push. */
@@ -36,4 +48,19 @@ export function learn(c: Coach, what: "keys" | "look" | "stick"): Coach {
 /** a phone's coach marks: a ring on each stick until it is used */
 export function showing(c: Coach) {
   return { stick: c.open && !c.stick, look: c.open && !c.look };
+}
+
+/** How near (metres) a thing must be for the dot to offer it, as in a game. */
+export const REACH = 6;
+export function inReach(distance: number) {
+  return distance <= REACH;
+}
+
+/** The prompt's verb for what using the thing under the dot does ("E  Open  Studio"). */
+export function verbFor(a: Action): string {
+  if ("spot" in a) return "Go to";
+  if ("page" in a) return "Open";
+  if ("href" in a) return a.cta;
+  if ("beat" in a) return "Play";
+  return "Read";
 }

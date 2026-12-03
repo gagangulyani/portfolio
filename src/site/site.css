@@ -382,36 +382,51 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .footer-base { max-width: 72rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; color: var(--paper-dim); font-size: .9rem; }
 @media (min-width: 760px) { .footer-base { padding: 1rem 2.5rem 2rem; } }
 
-/* ---- a computer's controls, game style: WASD bottom-left over the bar, the arrows bottom-right ---- */
-.hud {
-  position: absolute; z-index: 2; bottom: calc(5.5rem + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: .8rem;
-  padding: .7rem .85rem; border-radius: 14px; background: rgba(20,18,16,.55); border: 1px solid rgba(239,232,218,.14);
-  user-select: none; -webkit-user-select: none;
+/* ---- a computer's controls, game style: a strip of keycaps over the bar, lit as you press them ---- */
+.hint-strip {
+  position: absolute; z-index: 2; left: calc(2rem + env(safe-area-inset-left)); bottom: calc(5.4rem + env(safe-area-inset-bottom));
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; max-width: calc(100% - 4rem);
+  padding: .5rem .8rem; border-radius: 12px; background: rgba(20,18,16,.6); border: 1px solid rgba(239,232,218,.14);
+  color: var(--paper-dim); font-size: .8rem; user-select: none; -webkit-user-select: none;
 }
-.hud-left { left: calc(2rem + env(safe-area-inset-left)); }
-.hud-right { right: calc(2rem + env(safe-area-inset-right)); bottom: calc(1.5rem + env(safe-area-inset-bottom)); text-align: right; }
-/* the room card moves up out of the controls' way */
-@media (min-width: 760px) { .house.hud-on:not(.is-touch) .house-card { bottom: 8.5rem; } }
-@media (max-width: 759px) {
-  .hud-right { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
-  .house.hud-on:not(.is-touch) .house-card { bottom: 11.5rem; }
-}
-.house.hud-on.is-touch .house-card { bottom: calc(13.75rem + env(safe-area-inset-bottom)); }
-.hud-label { margin: 0; display: grid; line-height: 1.3; }
-.hud-label strong { font-size: .85rem; font-weight: 600; color: var(--paper); }
-.hud-label span { font-size: .74rem; color: var(--paper-dim); }
-.caps { display: grid; grid-template-columns: repeat(3, 2.1rem); gap: .25rem; }
+.hint { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; }
+.hint svg { color: var(--brass-2); }
+.hint-keys { display: inline-flex; gap: .2rem; }
 .cap {
-  display: grid; place-items: center; height: 2.1rem; padding: 0; border-radius: 7px; cursor: pointer; touch-action: none;
-  font: 600 .78rem/1 'Geist Mono', ui-monospace, monospace; color: var(--paper);
+  display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; padding: 0 .3rem; border-radius: 6px;
+  font: 600 .72rem/1 'Geist Mono', ui-monospace, monospace; color: var(--paper);
   background: linear-gradient(#3a332b, #2a241f); border: 1px solid rgba(239,232,218,.22);
-  box-shadow: 0 3px 0 rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  box-shadow: 0 2px 0 rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
   transition: transform .06s ease, background .06s ease, color .06s ease, box-shadow .06s ease;
 }
-.cap:hover { border-color: rgba(239,232,218,.4); }
-.cap[data-on] { transform: translateY(3px); background: var(--brass); color: #1a1612; box-shadow: 0 0 0 rgba(0,0,0,0), 0 0 14px rgba(201,164,92,.55); }
-/* the bar is a single row from 760px; below that a computer window is narrow: keep only the keys */
-@media (max-width: 899px) { .hud .hud-label span { display: none; } }
+.cap-wide { min-width: 2.6rem; }
+.cap[data-on] { transform: translateY(2px); background: var(--brass); color: #1a1612; box-shadow: 0 0 0 rgba(0,0,0,0), 0 0 12px rgba(201,164,92,.55); }
+/* the room card moves up out of the strip's way */
+@media (min-width: 760px) { .house.hud-on:not(.is-touch) .house-card { bottom: 8.5rem; } }
+@media (max-width: 759px) { .hint-strip { left: .75rem; max-width: calc(100% - 1.5rem); } .house.hud-on:not(.is-touch) .house-card { bottom: 11.5rem; } }
+.house.hud-on.is-touch .house-card { bottom: calc(13.75rem + env(safe-area-inset-bottom)); }
+
+/* ---- the dot in the middle: where you are pointing. On something you can use it opens into a brass ring ---- */
+.reticle {
+  position: absolute; z-index: 2; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; pointer-events: none;
+  background: rgba(239,232,218,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+  transition: width .12s ease, height .12s ease, margin .12s ease, background .12s ease;
+}
+.reticle.on { width: 18px; height: 18px; margin: -9px 0 0 -9px; background: transparent; border: 2px solid var(--brass); box-shadow: 0 0 10px rgba(201,164,92,.6), inset 0 0 0 1px rgba(0,0,0,.3); }
+.aim-prompt, .aim-act {
+  position: absolute; left: 50%; top: calc(50% + 1.6rem); transform: translateX(-50%); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .75rem .4rem .45rem; border-radius: 999px;
+  background: rgba(20,18,16,.8); border: 1px solid rgba(239,232,218,.2); color: var(--paper); font-size: .85rem;
+}
+.aim-prompt { margin: 0; }
+/* some labels are whole quotes: one line, cut short */
+.aim-prompt span, .aim-act span { max-width: min(18rem, 60vw); overflow: hidden; text-overflow: ellipsis; }
+.aim-prompt strong, .aim-act strong { color: var(--brass-2); font-weight: 600; }
+/* a phone: the prompt is a button to tap */
+.aim-act { z-index: 3; padding: .55rem 1rem; min-height: 2.75rem; font: inherit; font-size: .9rem; cursor: pointer; }
+.aim-act svg { color: var(--brass-2); }
+@media (prefers-reduced-motion: no-preference) { .aim-prompt, .aim-act { animation: aim-in .15s ease both; } }
+@keyframes aim-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* ---- a phone's first visit: a ring on each stick until it is used ---- */
 .coach-ring { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--brass); box-shadow: 0 0 18px rgba(201,164,92,.45); pointer-events: none; }
