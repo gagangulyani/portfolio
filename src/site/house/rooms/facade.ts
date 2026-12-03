@@ -97,6 +97,12 @@ export function outerFaces(): Face[] {
 const SKIN = 0.04; // skin thickness, just outside the room walls
 const PLINTH = 0.45;
 const ROOF = 6.2; // the studio and hall roofs; the workroom's is the rooftop
+/**
+ * The parapet starts this far above the roof line: its underside reaches inside the wall, and at the roof line
+ * it would lie on the ceiling's underside and flicker with it. Lifted, it sits inside the 0.1 m ceiling slab; the
+ * wall's cladding rises as far to close the gap outside.
+ */
+export const PARAPET_LIFT = 0.02;
 
 /** Outward unit direction of a wall, and how to place a box on its plane. */
 function frame(f: Face) {
@@ -301,7 +307,8 @@ export function buildFacade(gated: RoomId[] = []) {
     const { slab } = frame(f);
     const hall = f.room === "hall";
     // the wall: brick on the hall, plaster on the wings, a sandstone plinth below
-    cutAround(f.from, f.to, Math.max(f.y0, PLINTH), f.y1, f.openings).forEach(([a, b, y0, y1]) => slab(hall ? brick : plaster, a, b, y0, y1, SKIN, 0.004, g));
+    const top = f.y1 > ROOF - 0.1 ? f.y1 + PARAPET_LIFT : f.y1;
+    cutAround(f.from, f.to, Math.max(f.y0, PLINTH), top, f.openings).forEach(([a, b, y0, y1]) => slab(hall ? brick : plaster, a, b, y0, y1, SKIN, 0.004, g));
     if (f.y0 < PLINTH) cutAround(f.from - 0.06, f.to + 0.06, 0, PLINTH, f.openings).forEach(([a, b, y0, y1]) => slab(stone, a, b, y0, y1, 0.1, 0.004, g));
     // every window: a sandstone surround, a sill, and a chajja shading it; the front door gets a deeper canopy
     f.openings.forEach((o) => {
@@ -324,12 +331,12 @@ export function buildFacade(gated: RoomId[] = []) {
     });
     // the roof edge: a parapet round the studio and hall roofs, stone coping on every top
     if (f.y1 > ROOF - 0.1) {
-      slab(plaster, f.from, f.to, f.y1, f.y1 + 0.6, 0.2, -0.16, g);
+      slab(plaster, f.from, f.to, f.y1 + PARAPET_LIFT, f.y1 + 0.6, 0.2, -0.16, g);
       slab(stone, f.from - 0.02, f.to + 0.02, f.y1 + 0.6, f.y1 + 0.66, 0.3, -0.2, g);
     } else slab(stone, f.from - 0.02, f.to + 0.02, f.y1, f.y1 + 0.06, 0.3, -0.24, g);
   });
   // the upper roof's east edge, over the hall's clad wall, faces the rooftop: the same parapet
-  box(0.2, 0.6, 8, plaster, [2.5 - 0.06, ROOF + 0.3, -1], g);
+  box(0.2, 0.6 - PARAPET_LIFT, 8, plaster, [2.5 - 0.06, ROOF + (0.6 + PARAPET_LIFT) / 2, -1], g);
   box(0.3, 0.06, 8.04, stone, [2.5 - 0.04, ROOF + 0.63, -1], g);
 
   // roof slabs: the studio and hall roof (with the hall's skylight left open), and the garden room's
