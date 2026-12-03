@@ -1,0 +1,5 @@
+[
+  { "name": "plant-tall", "id": "potted_plant_02", "kind": "model", "simplify": 0.25, "tex": 512 },
+  { "name": "jacaranda", "id": "jacaranda_tree", "kind": "model", "simplify": 0.05, "tex": 512 },
+  { "name": "plaster", "id": "painted_plaster_wall", "kind": "texture", "tex": 512 }
+]
