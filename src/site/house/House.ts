@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { houseAssets, surface, uvTimes } from "./assets";
+import { buildFacade } from "./rooms/facade";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js";
 import { isPlaying, secondsSinceKick } from "@/lib/beat";
@@ -56,6 +57,8 @@ function look(m: THREE.Material, full: boolean) {
   const x = m as THREE.MeshStandardMaterial & THREE.MeshBasicMaterial;
   const parts: unknown[] = [m.type, x.color?.getHexString(), x.emissive?.getHexString(), x.emissiveIntensity, x.roughness, x.metalness];
   parts.push(x.map?.uuid, m.side, m.opacity, m.toneMapped, x.flatShading, m.vertexColors, x.fog, m.depthWrite, m.blending);
+  // a real surface gets its maps after this runs: tell surfaces apart by what they will be (texture and tiling)
+  parts.push(m.userData.surface, x.alphaMap?.uuid, m.alphaTest);
   if (full) parts.push(m.visible, x.map?.offset.x, x.map?.offset.y);
   return parts.join("|");
 }
@@ -157,6 +160,10 @@ export class House {
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
     this.sides = assets.scope("outside", () => [buildCalm(this.reduce), buildStorm(this.reduce, this.daylight)]);
+    // the outside of the house: never culled with a room, so the house is whole from everywhere
+    const facade = assets.scope("skin", () => buildFacade());
+    this.scene.add(facade.group);
+    this.daylight.onChange((p) => facade.onPreset(p));
     // haze in the horizon colour: far layers fade and feel quiet; rooms are all closer than 30 m
     this.scene.fog = new THREE.Fog("#000", 30, 140);
     this.daylight.onChange((p) => (this.scene.fog as THREE.Fog).color.set(p.skyHorizon));
@@ -202,7 +209,7 @@ export class House {
     this.porch = { pos: [0, 2.9, 4.4], color: "#ffcf94", intensity: 6, distance: 7 };
 
     this.hots.forEach((h, i) => h.obj.traverse((o) => (o.userData.hot = i)));
-    this.bake([...this.rooms.map((r) => r.group), ...this.sides.map((s) => s.group), outside.group], ctx.live?.hole);
+    this.bake([...this.rooms.map((r) => r.group), ...this.sides.map((s) => s.group), outside.group, facade.group], ctx.live?.hole);
     this.scene.traverse((o) => {
       if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine) o.raycast = () => {};
     });

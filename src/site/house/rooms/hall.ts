@@ -128,23 +128,10 @@ export function buildHall(ctx: Ctx): Room {
   const front = doorLeaf(1.3, 2.5, "#3b2a1f");
   front.position.set(-0.65, 0, 2.97);
   g.add(front);
-  // facade: dark wood cladding around the front door, a porch lamp, a house sign
-  const clad = M.walnut();
-  // either side of the door, cut around the two front windows (x 1.4..2.1, y 0.9..2.5)
-  for (const sx of [-1, 1]) {
-    box(0.75, 6.2, 0.04, clad, [sx * 1.025, 3.1, 3.02], g);
-    box(0.4, 6.2, 0.04, clad, [sx * 2.3, 3.1, 3.02], g);
-    box(0.7, 0.9, 0.04, clad, [sx * 1.75, 0.45, 3.02], g);
-    box(0.7, 3.7, 0.04, clad, [sx * 1.75, 4.35, 3.02], g);
-  }
-  box(1.3, 3.7, 0.04, clad, [0, 4.35, 3.02], g);
-  box(1.5, 0.08, 0.12, M.brass(), [0, 2.55, 3.06], g);
+  // the brass nameplate on the brick, above the east front window's chajja (the rest of the front is the facade)
   const sign_ = plaque("Gagan Deep Singh", "Come on in", 0.9, 0.26);
-  sign_.position.set(1.75, 2.8, 3.04);
+  sign_.position.set(1.75, 3.15, 3.05);
   g.add(sign_);
-  const porchLamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), M.glow("#ffd9a0"));
-  porchLamp.position.set(-1.0, 2.2, 3.15);
-  g.add(porchLamp);
   const chand = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.02, 8, 48), M.brass());
   ring.rotation.x = Math.PI / 2;

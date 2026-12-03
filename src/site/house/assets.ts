@@ -97,6 +97,7 @@ export class Assets {
   surface(name: string, o: SurfaceOpts = {}): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ color: o.color ?? "#ffffff", roughness: o.roughness ?? 1 });
     m.name = `surface:${name}`;
+    m.userData.surface = `${name}|${o.tile ?? 1}|${o.normal ?? 1}`;
     const repeat = 1 / (o.tile ?? 1);
     MAPS.forEach((k) =>
       this.request(async () => {
