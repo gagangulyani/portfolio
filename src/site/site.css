@@ -183,15 +183,15 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   .house-bar .btn { padding: 0 .7rem; }
   .house-bar .btn-icon, .house-bar .btn-beat { width: 2.4rem; }
 }
-/* touch screens, game style: look stick bottom-left, move stick bottom-right, above the bar */
+/* touch screens, game style: move stick bottom-left, look stick bottom-right, above the bar */
 .house-stick {
   position: absolute; z-index: 3; bottom: calc(5.25rem + env(safe-area-inset-bottom));
   width: 6.5rem; height: 6.5rem; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none;
   background: radial-gradient(circle, rgba(20,18,16,.35), rgba(20,18,16,.6)); border: 1px solid rgba(239,232,218,.3);
   box-shadow: inset 0 0 0 10px rgba(239,232,218,.04);
 }
-.house-stick-look { left: calc(1.25rem + env(safe-area-inset-left)); }
-.house-stick-move { right: calc(1.25rem + env(safe-area-inset-right)); }
+.house-stick-move { left: calc(1.25rem + env(safe-area-inset-left)); }
+.house-stick-look { right: calc(1.25rem + env(safe-area-inset-right)); }
 .house-stick span {
   position: absolute; left: 50%; top: 50%; width: 2.8rem; height: 2.8rem; margin: -1.4rem 0 0 -1.4rem;
   border-radius: 50%; background: var(--paper); opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.4); pointer-events: none; will-change: transform;

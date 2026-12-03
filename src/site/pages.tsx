@@ -361,9 +361,9 @@ export function Home() {
 
         {touch && hud && !map && (
           <>
-            <p className="sr-only" role="note">The left stick looks around, the right stick walks. Drag anywhere else to look, tap the floor or a door sign to go there.</p>
-            <Stick kind="look" ring={rings.look} onMove={(x, y) => api.current?.setLook(x, y)} onUse={() => tried("look")} />
+            <p className="sr-only" role="note">The left stick walks, the right stick looks around. Drag anywhere else to look, tap the floor or a door sign to go there.</p>
             <Stick kind="move" ring={rings.stick} onMove={(x, y) => api.current?.setStick(x, y)} onUse={() => tried("stick")} />
+            <Stick kind="look" ring={rings.look} onMove={(x, y) => api.current?.setLook(x, y)} onUse={() => tried("look")} />
           </>
         )}
 

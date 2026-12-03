@@ -1,7 +1,7 @@
 import type { Action } from "./house/rooms/shared";
 // The controls, game style. A computer: click the house to take the mouse, then the mouse looks, WASD moves, Shift
 // runs, a click goes to what the dot in the middle is on, and Esc gives the mouse back; a strip of keycaps that light
-// as you press them says so. A phone: two sticks, look on the left and move on the right. A button in the bar hides or
+// as you press them says so. A phone: two sticks, move on the left and look on the right. A button in the bar hides or
 // shows them, remembered on this device. A phone's first visit also rings each stick until used.
 
 export type PadKey = "w" | "a" | "s" | "d" | "shift";
