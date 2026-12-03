@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lightVolume, roomBoxFor, type Box } from "./shaft";
 import type { V3 } from "./kit";
 
 // Light from outside: the sky, the sun (or moon), sky light, and patches of window light on the floor.
@@ -81,6 +82,7 @@ export function mix(a: Preset, b: Preset, t: number): Preset {
 }
 
 export type WindowDef = { center: V3; width: number; height: number; normal: V3; floorY: number };
+type Patch = { def: WindowDef; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; box: Box | null };
 
 /** Soft-edged white rectangle, for light patches on the floor. */
 function softRect() {
@@ -183,7 +185,7 @@ export class Daylight {
   flash = 0;
   private sun = new THREE.DirectionalLight("#fff", 1);
   private hemi = new THREE.HemisphereLight("#fff", "#000", 1);
-  private patches: { def: WindowDef; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> }[] = [];
+  private patches: Patch[] = [];
   private patchTex: THREE.CanvasTexture | null = null;
   private listeners: ((p: Preset) => void)[] = [];
 
@@ -235,30 +237,28 @@ export class Daylight {
     const mat = new THREE.MeshBasicMaterial({
       map: this.patchTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
     });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    mesh.rotation.x = -Math.PI / 2;
+    // four corners, placed where the window's light meets the floor (see placePatch)
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(new Array(12).fill(0), 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
     mesh.raycast = () => {};
     this.scene.add(mesh);
-    this.patches.push({ def, mesh });
+    this.patches.push({ def, mesh, box: roomBoxFor(def) });
     this.placePatch(this.patches[this.patches.length - 1]);
   }
 
-  private placePatch({ def, mesh }: { def: WindowDef; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> }) {
+  /** The window's light on the floor: where its light volume ends (so it matches the sun rays, and stops at the walls). */
+  private placePatch({ def, mesh, box }: Patch) {
     const p = this.current;
-    const s = new THREE.Vector3(...p.sunDir).normalize();
-    const n = new THREE.Vector3(...def.normal).normalize();
-    // the sun shines in through the window when it is on the window's outside: normal points into the room
-    const facing = Math.max(0, -s.dot(n));
-    const y = Math.max(0.15, s.y);
-    const drop = def.center[1] - def.floorY;
-    // light travels along -sunDir; follow it from the window centre down to the floor
-    mesh.position.set(def.center[0] - (s.x / y) * drop, def.floorY + 0.012, def.center[2] - (s.z / y) * drop);
-    const horiz = Math.hypot(s.x, s.z);
-    const depth = Math.min(4, def.height * (horiz / y) + 0.3);
-    mesh.scale.set(def.width, depth, 1);
-    mesh.rotation.z = Math.atan2(n.x, n.z);
+    const v = lightVolume(def, p.sunDir, box);
+    const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+    v?.patch.forEach((q, i) => pos.setXYZ(i, q[0], q[1] + 0.012, q[2]));
+    pos.needsUpdate = true;
     mesh.material.color.set(p.patchColor);
-    mesh.material.opacity = p.patch * facing;
+    mesh.material.opacity = v ? p.patch * v.strength : 0;
     mesh.visible = mesh.material.opacity > 0.01;
   }
 

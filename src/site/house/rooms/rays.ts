@@ -1,30 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Preset, WindowDef } from "../daylight";
-import type { V3 } from "../kit";
+import { lightVolume, roomBoxFor, type LightVolume } from "../shaft";
 
-// Sun rays: a soft shaft of light from each window the sun shines through, down to the patch it makes on the
-// floor, with a little dust drifting in the light. Faked with additive planes (a real volumetric pass is too slow
-// on phones), and fading out near your eye so walking through a shaft never shows an edge.
-
-export type Shaft = { dir: V3; length: number; strength: number };
-
-/**
- * The shaft through `def` for the sun at `sunDir`, or null when the sun is on the inside of the window.
- * Same sums as Daylight's floor patch (sun height clamped at 0.15), so the shaft lands on the patch.
- */
-export function shaftFor(def: WindowDef, sunDir: V3): Shaft | null {
-  const sl = Math.hypot(...sunDir);
-  const [sx, sy0, sz] = sunDir.map((v) => v / sl);
-  const [nx, ny, nz] = def.normal;
-  const facing = -(sx * nx + sy0 * ny + sz * nz);
-  if (facing <= 0) return null;
-  const y = Math.max(0.15, sy0);
-  const len = Math.hypot(sx, y, sz);
-  const dir: V3 = [-sx / len, -y / len, -sz / len];
-  const drop = def.center[1] - def.floorY;
-  return { dir, length: Math.min(5, (drop * len) / y), strength: facing };
-}
+// Sun rays: the light coming in through each window the sun shines through, drawn as the sides of its volume (see
+// shaft.ts) from the opening to where it meets the floor or a wall, with a little dust drifting in it. Faked with
+// additive faces (a real volumetric pass is too slow on phones): each face fades in just inside the opening, out at
+// its far end, toward its edges and when seen edge-on, and near your eye, so no edge of it ever shows as a line.
 
 const DUST = 60;
 
@@ -38,42 +20,67 @@ function shaftMaterial() {
     fog: false,
     uniforms: { color: { value: new THREE.Color() }, opacity: { value: 0 } },
     vertexShader: /* glsl */ `
+      attribute vec3 shaft; // x: across the face 0..1, y: along the light 0 (window)..1 (end), z: 1 if it ends on the floor
       attribute float strength;
-      varying vec2 vUv;
+      varying vec3 vShaft;
       varying float vNear;
       varying float vStrength;
       varying float vFace;
       void main() {
-        vUv = uv;
+        vShaft = shaft;
         vStrength = strength;
         vec4 w = modelMatrix * vec4(position, 1.0);
         vNear = distance(w.xyz, cameraPosition);
-        // seen edge-on a sheet would be a hard line: fade it out
+        // seen edge-on a face would be a hard line: fade it out
         vFace = abs(dot(normalize(mat3(modelMatrix) * normal), normalize(cameraPosition - w.xyz)));
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 color;
       uniform float opacity;
-      varying vec2 vUv;
+      varying vec3 vShaft;
       varying float vNear;
       varying float vStrength;
       varying float vFace;
       void main() {
-        // soft at the sides, brightest at the window, thinning toward the floor, gone near your eye
-        float side = smoothstep(0.0, 0.3, vUv.x) * smoothstep(1.0, 0.7, vUv.x);
-        float along = mix(0.35, 1.0, vUv.y);
-        float near = smoothstep(0.3, 1.5, vNear);
-        float a = side * along * near * smoothstep(0.1, 0.55, vFace) * opacity * vStrength;
+        float u = vShaft.x, along = vShaft.y;
+        float side = smoothstep(0.0, 0.35, u) * smoothstep(1.0, 0.65, u);
+        // rises just inside the opening (no bright band on the sill), thins as it goes; where it meets the floor it
+        // hands over to the patch of light there, and where it meets a wall it fades out before it gets there
+        float start = smoothstep(0.0, 0.12, along);
+        float fall = mix(1.0, 0.45, along);
+        float end = mix(1.0 - smoothstep(0.45, 1.0, along), 1.0 - 0.6 * smoothstep(0.75, 1.0, along), vShaft.z);
+        float near = smoothstep(0.4, 1.6, vNear);
+        float a = side * start * fall * end * near * smoothstep(0.15, 0.6, vFace) * opacity * vStrength;
         gl_FragColor = vec4(color * a, 1.0);
         #include <colorspace_fragment>
       }`,
   });
 }
 
+/** The four sides of one window's light volume as one geometry (two triangles per side). */
+export function volumeGeometry(v: LightVolume) {
+  const pos: number[] = [], shaft: number[] = [], strength: number[] = [], index: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const base = pos.length / 3;
+    pos.push(...v.win[i], ...v.win[j], ...v.end[j], ...v.end[i]);
+    shaft.push(0, 0, +v.floor[i], 1, 0, +v.floor[j], 1, 1, +v.floor[j], 0, 1, +v.floor[i]);
+    strength.push(v.strength, v.strength, v.strength, v.strength);
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("shaft", new THREE.Float32BufferAttribute(shaft, 3));
+  g.setAttribute("strength", new THREE.Float32BufferAttribute(strength, 1));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
- * Every lit window's shaft (a soft sheet from the window to its floor patch), baked into one mesh
- * whenever the light changes, so all the rays together are a single draw call. The dust drifts in the lit shafts.
+ * Every lit window's light, baked into one mesh whenever the light changes, so all the rays together are a single
+ * draw call. The dust drifts in the lit volumes.
  */
 export function buildRays(windows: WindowDef[], reduced: boolean) {
   const group = new THREE.Group();
@@ -83,11 +90,9 @@ export function buildRays(windows: WindowDef[], reduced: boolean) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   group.add(mesh);
-  // a unit quad from y 0 (the window, v = 1) to y -1 (the floor end, v = 0)
-  const quad = new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0);
-  const shafts = windows.map((def) => ({ def, shaft: null as Shaft | null }));
+  const shafts = windows.map((def) => ({ def, box: roomBoxFor(def), vol: null as LightVolume | null }));
 
-  // dust: a few motes, each living in one lit shaft, drifting slowly
+  // dust: a few motes, each living in one lit volume, drifting slowly
   const dustPos = new Float32Array(DUST * 3);
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
@@ -104,39 +109,21 @@ export function buildRays(windows: WindowDef[], reduced: boolean) {
   dust.frustumCulled = false;
   group.add(dust);
   const seeds = Array.from({ length: DUST }, (_, i) => [((i * 0.6180339) % 1), ((i * 0.4142135) % 1), ((i * 0.7320508) % 1)]);
-  let lit: typeof shafts = [];
+  let lit: LightVolume[] = [];
 
-  const up = new THREE.Vector3(0, 1, 0);
-  const d = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  const tx = new THREE.Vector3();
-  const m = new THREE.Matrix4();
   return {
     group,
     onPreset(p: Preset) {
       const strength = p.patch * (1 - p.stars);
-      const parts: THREE.BufferGeometry[] = [];
-      shafts.forEach((s) => {
-        s.shaft = strength > 0.01 ? shaftFor(s.def, p.sunDir) : null;
-        if (!s.shaft) return;
-        // a sheet as wide as the window, running from the opening along the light to the floor patch:
-        // it stays inside the opening, so it never cuts through the walls beside it
-        n.set(...s.def.normal);
-        const across = Math.abs(n.y) > 0.5 ? tx.set(1, 0, 0) : tx.crossVectors(n, up).normalize();
-        d.set(...s.shaft.dir);
-        m.makeBasis(across.clone().multiplyScalar(s.def.width * 0.92), d.clone().multiplyScalar(-s.shaft.length), n);
-        m.setPosition(...s.def.center);
-        const g = quad.clone().applyMatrix4(m);
-        g.setAttribute("strength", new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(s.shaft.strength), 1));
-        parts.push(g);
-      });
+      shafts.forEach((s) => (s.vol = strength > 0.01 ? lightVolume(s.def, p.sunDir, s.box) : null));
+      lit = shafts.flatMap((s) => (s.vol ? [s.vol] : []));
+      const parts = lit.map(volumeGeometry);
       mesh.geometry.dispose();
       mesh.geometry = parts.length ? mergeGeometries(parts) : new THREE.BufferGeometry();
       parts.forEach((g) => g.dispose());
       mesh.visible = parts.length > 0;
       mat.uniforms.color.value.set(p.patchColor);
-      mat.uniforms.opacity.value = strength * 0.3;
-      lit = shafts.filter((s) => s.shaft);
+      mat.uniforms.opacity.value = strength * 0.22;
       dustMat.color.set(p.patchColor);
       dustMat.opacity = lit.length ? Math.min(1, strength * 2) : 0;
       dust.visible = lit.length > 0;
@@ -151,17 +138,17 @@ export function buildRays(windows: WindowDef[], reduced: boolean) {
   function place(t: number) {
     if (!lit.length) return;
     for (let i = 0; i < DUST; i++) {
-      const s = lit[i % lit.length];
-      const [u, v, w] = seeds[i];
-      const along = (v + t * 0.01 * (0.5 + w)) % 1; // drifting down the light, slowly
-      const sh = s.shaft!;
-      const c = s.def.center;
-      const spread = (u - 0.5) * s.def.width * 0.8;
-      const lift = Math.sin(t * 0.3 + i) * 0.05;
-      dustPos[i * 3] = c[0] + sh.dir[0] * sh.length * along + (Math.abs(s.def.normal[2]) > 0.5 ? spread : 0);
-      dustPos[i * 3 + 1] = c[1] + sh.dir[1] * sh.length * along + lift;
-      dustPos[i * 3 + 2] = c[2] + sh.dir[2] * sh.length * along + (Math.abs(s.def.normal[0]) > 0.5 ? spread : 0);
+      const v = lit[i % lit.length];
+      const [u, w, r] = seeds[i];
+      const along = (w + t * 0.01 * (0.5 + r)) % 1; // drifting down the light, slowly
+      // a point across the window (u, r), carried `along` the way to its end
+      for (let k = 0; k < 3; k++) {
+        const at = (q: number[][]) => (q[0][k] * (1 - u) + q[1][k] * u) * (1 - r) + (q[3][k] * (1 - u) + q[2][k] * u) * r;
+        dustPos[i * 3 + k] = at(v.win) + (at(v.end) - at(v.win)) * (0.1 + 0.8 * along);
+      }
+      dustPos[i * 3 + 1] += Math.sin(t * 0.3 + i) * 0.05;
     }
     dustGeo.attributes.position.needsUpdate = true;
   }
 }
+
