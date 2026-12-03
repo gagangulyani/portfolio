@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { REMINDER_KEY, dayKey, reminderFor, shouldShowToday, type Reminder } from "./stoic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
+import { Hand, Keyboard, Moon, Mouse, MousePointerClick, Sun, SunMoon, Sunset, Volume2, VolumeX, X } from "lucide-react";
+import { START, learn, moveKey, showing, type Coach, type MoveKey } from "./controls";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
 import { PageHead, VIEW_KEY } from "./Layout";
 import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
@@ -32,7 +33,7 @@ const HouseCanvas = lazy(() => import("./three/react"));
 const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 // Touch stick: drag the knob up to walk, sideways to turn. Only shown on touch screens (CSS).
-function Stick({ api }: { api: MutableRefObject<House | null> }) {
+function Stick({ api, onUse }: { api: MutableRefObject<House | null>; onUse: () => void }) {
   const knob = useRef<HTMLSpanElement>(null);
   const origin = useRef<{ x: number; y: number; id: number } | null>(null);
   const R = 36;
@@ -57,6 +58,7 @@ function Stick({ api }: { api: MutableRefObject<House | null> }) {
       onPointerDown={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         origin.current = { x: r.left + r.width / 2, y: r.top + r.height / 2, id: e.pointerId };
+        onUse();
         e.currentTarget.setPointerCapture(e.pointerId);
         set(e.clientX - origin.current.x, e.clientY - origin.current.y);
       }}
@@ -69,6 +71,105 @@ function Stick({ api }: { api: MutableRefObject<House | null> }) {
     >
       <span ref={knob} />
     </div>
+  );
+}
+
+const CONTROLS_KEY = "house-controls-seen";
+/**
+ * The guide comes up by itself on a device's first visit; the bar's button brings it back any time. Decided once per
+ * page load (the page can mount, or run its state setup, more than once).
+ */
+let firstPick: boolean | undefined;
+function firstVisit() {
+  if (firstPick === undefined) {
+    try {
+      firstPick = !localStorage.getItem(CONTROLS_KEY);
+      localStorage.setItem(CONTROLS_KEY, "1");
+    } catch {
+      firstPick = true; // private mode: show it, every visit
+    }
+  }
+  return firstPick;
+}
+const isTouch = () => typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
+
+/** A computer's controls: the move keys (lit while held), and what the mouse does. */
+function KeyLegend({ onClose }: { onClose: () => void }) {
+  const [down, setDown] = useState<ReadonlySet<MoveKey>>(new Set());
+  useEffect(() => {
+    const kd = (e: KeyboardEvent) => {
+      const k = moveKey(e.key);
+      if (k) setDown((s) => new Set(s).add(k));
+    };
+    const ku = (e: KeyboardEvent) => {
+      const k = moveKey(e.key);
+      if (k)
+        setDown((s) => {
+          const n = new Set(s);
+          n.delete(k);
+          return n;
+        });
+    };
+    const clear = () => setDown(new Set());
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  const cap = (k: MoveKey) => (
+    <kbd className="cap" data-on={down.has(k) || undefined}>
+      {k.toUpperCase()}
+    </kbd>
+  );
+  return (
+    <div className="controls-legend" role="note" aria-label="Controls">
+      <div className="ctl">
+        <div className="caps" aria-hidden="true">
+          <span />
+          {cap("w")}
+          <span />
+          {cap("a")}
+          {cap("s")}
+          {cap("d")}
+        </div>
+        <p><strong>Move</strong><span>WASD or arrows</span></p>
+      </div>
+      <div className="ctl">
+        <div className="mouse-drag" aria-hidden="true"><Mouse size={26} strokeWidth={1.6} /></div>
+        <p><strong>Look</strong><span>Drag</span></p>
+      </div>
+      <div className="ctl">
+        <div className="mouse-click" aria-hidden="true"><MousePointerClick size={26} strokeWidth={1.6} /></div>
+        <p><strong>Go</strong><span>Click the floor or a door sign</span></p>
+      </div>
+      <button type="button" className="controls-close" aria-label="Hide controls" onClick={onClose}><X size={16} aria-hidden="true" /></button>
+    </div>
+  );
+}
+
+/** A phone's controls: a ring on the real stick, and a finger showing the drag and the tap, each gone once done. */
+function TouchCoach({ show }: { show: { stick: boolean; look: boolean } }) {
+  return (
+    <>
+      <p className="sr-only" role="note">Walk with the stick. Drag anywhere else to look, tap the floor or a door sign to go there.</p>
+      {show.stick && (
+        <div className="coach-stick" aria-hidden="true">
+          <span className="coach-ring" />
+          <span className="coach-label">Move</span>
+        </div>
+      )}
+      {show.look && (
+        <div className="coach-look" aria-hidden="true">
+          <span className="coach-track" />
+          <span className="coach-finger" />
+          <span className="coach-label">Drag to look · tap to walk</span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -95,9 +196,23 @@ export function Home() {
   const [loading, setLoading] = useState<string | null>(null);
   const [map, setMap] = useState(false);
   const [playing, setPlaying] = useState(false);
-  // how-to hint, until the visitor first touches the house
-  const [hint, setHint] = useState(true);
-  // a stoic reminder for today: on the first visit of each local day it takes the hint's place for 6 s
+  // the controls guide: a legend on a computer, coach marks on a phone
+  const [touch] = useState(isTouch);
+  const [coach, setCoach] = useState<Coach>(() => (firstVisit() ? START : { ...START, open: false }));
+  const tried = (what: "keys" | "look" | "stick") => setCoach((c) => (c.open ? learn(c, what) : c));
+  useEffect(() => {
+    if (!coach.open) return;
+    const kd = (e: KeyboardEvent) => moveKey(e.key) && tried("keys");
+    window.addEventListener("keydown", kd);
+    return () => window.removeEventListener("keydown", kd);
+  }, [coach.open]);
+  // a computer's legend stays a few seconds after you first move or look, so you see the keys light, then goes
+  useEffect(() => {
+    if (touch || !coach.open || !coach.used) return;
+    const id = window.setTimeout(() => setCoach((c) => ({ ...c, open: false })), 4000);
+    return () => window.clearTimeout(id);
+  }, [touch, coach.open, coach.used]);
+  // a stoic reminder for today: on the first visit of each local day it takes the controls guide's place for 6 s
   const [today, setToday] = useState<Reminder | null>(reminderToday);
   useEffect(() => {
     if (!today) return;
@@ -173,7 +288,7 @@ export function Home() {
 
   return (
     <>
-      <section className="house" onPointerDown={() => setHint(false)}>
+      <section className="house" onPointerDown={(e) => (e.target as HTMLElement).tagName === "CANVAS" && tried("look")}>
         <Suspense fallback={null}>
           <HouseCanvas className="house-canvas" api={api} callbacks={callbacks} start={start} />
         </Suspense>
@@ -190,12 +305,10 @@ export function Home() {
           <p className="house-hint house-today" role="note">
             “{today.text.length > 120 ? today.card ?? today.text : today.text}” <span className="house-today-by">— {today.author}</span>
           </p>
-        ) : hint && (
-          <p className="house-hint" role="note">
-            <span className="house-hint-keys">Drag to look around. Tap the floor to walk, or tap a door sign. Arrow keys and WASD work too.</span>
-            <span className="house-hint-touch">Walk with the stick, drag anywhere else to look. Tap the floor or a door sign to go there.</span>
-          </p>
+        ) : (
+          !touch && coach.open && !map && <KeyLegend onClose={() => setCoach((c) => ({ ...c, open: false }))} />
         )}
+        {touch && !map && !card && <TouchCoach show={showing(coach)} />}
 
         {/* a door waiting for its room: the brass line under the door shows it; this tells screen readers */}
         <p className="sr-only" aria-live="polite">{loading ?? ""}</p>
@@ -249,7 +362,7 @@ export function Home() {
           </div>
         )}
 
-        {!map && !card && <Stick api={api} />}
+        {!map && !card && <Stick api={api} onUse={() => tried("stick")} />}
 
         <div className="house-bar">
           <button type="button" className="btn btn-brass" aria-label={touring ? "Pause the tour" : "Take the tour"} onClick={() => (touring ? api.current?.stopTour() : api.current?.startTour())}>
@@ -262,6 +375,9 @@ export function Home() {
           <button type="button" className="btn btn-line btn-beat" aria-pressed={playing} aria-label={playing ? "Stop the beat" : "Play a beat"} onClick={toggleBeat}>
             {playing ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
             <span className="wide" aria-hidden="true">{playing ? "Stop the beat" : "Play a beat"}</span>
+          </button>
+          <button type="button" className="btn btn-line btn-icon" aria-label="Show controls" title="Show controls" aria-pressed={coach.open} onClick={() => setCoach(coach.open ? { ...coach, open: false } : START)}>
+            {touch ? <Hand size={18} aria-hidden="true" /> : <Keyboard size={18} aria-hidden="true" />}
           </button>
           <button type="button" className="btn btn-line btn-icon btn-light" aria-label={`Light: ${LIGHT_NAME[light]}. Tap to change`} title={`Light: ${LIGHT_NAME[light]}. Tap to change`} onClick={changeLight}>
             {light === "auto" ? <SunMoon size={18} aria-hidden="true" /> : light === "morning" ? <Sun size={18} aria-hidden="true" /> : light === "golden" ? <Sunset size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}

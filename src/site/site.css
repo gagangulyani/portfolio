@@ -178,11 +178,15 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   .house-bar .narrow { display: inline; }
   .house-bar .btn-beat { width: 2.6rem; padding: 0; justify-content: center; }
 }
-.house-hint-touch, .house-stick { display: none; }
+/* small phones: seven buttons in one row */
+@media (max-width: 420px) {
+  .house-bar { gap: .3rem; padding-left: calc(.6rem + env(safe-area-inset-left)); padding-right: calc(.6rem + env(safe-area-inset-right)); }
+  .house-bar .btn { padding: 0 .7rem; }
+  .house-bar .btn-icon, .house-bar .btn-beat { width: 2.4rem; }
+}
+.house-stick { display: none; }
 /* touch screens: a stick on the left to walk (up to go, sideways to step aside); drag anywhere else to look */
 @media (hover: none) and (pointer: coarse) {
-  .house-hint-keys { display: none; }
-  .house-hint-touch { display: inline; }
   .house-stick {
     display: block; position: absolute; z-index: 3; left: calc(1.25rem + env(safe-area-inset-left)); bottom: calc(5.25rem + env(safe-area-inset-bottom));
     width: 6.5rem; height: 6.5rem; border-radius: 50%; touch-action: none;
@@ -373,3 +377,85 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .footer-links a { font-weight: 600; text-underline-offset: .2em; }
 .footer-base { max-width: 72rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; color: var(--paper-dim); font-size: .9rem; }
 @media (min-width: 760px) { .footer-base { padding: 1rem 2.5rem 2rem; } }
+
+/* ---- the controls guide. A computer: a legend card where the hint was, keycaps lit while held ---- */
+.controls-legend {
+  position: absolute; z-index: 2; left: 50%; top: calc(5.25rem + env(safe-area-inset-top)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 1.6rem; padding: .85rem 2.6rem .85rem 1.25rem; border-radius: 16px;
+  background: rgba(20,18,16,.82); border: 1px solid var(--line); color: var(--paper);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,.35);
+}
+.controls-legend .ctl { display: flex; align-items: center; gap: .7rem; }
+.controls-legend .ctl + .ctl { padding-left: 1.6rem; border-left: 1px solid var(--line); }
+.controls-legend p { margin: 0; display: grid; line-height: 1.25; }
+.controls-legend p strong { font-size: .9rem; font-weight: 600; color: var(--paper); }
+.controls-legend p span { font-size: .78rem; color: var(--paper-dim); max-width: 10.5rem; }
+.caps { display: grid; grid-template-columns: repeat(3, 1.7rem); gap: .2rem; }
+.cap {
+  display: grid; place-items: center; height: 1.7rem; border-radius: 6px; font: 600 .72rem/1 'Geist Mono', ui-monospace, monospace;
+  color: var(--paper); background: linear-gradient(#3a332b, #2a241f); border: 1px solid rgba(239,232,218,.22);
+  box-shadow: 0 2px 0 rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  transition: transform .08s ease, background .08s ease, color .08s ease, box-shadow .08s ease;
+}
+.cap[data-on] { transform: translateY(2px); background: var(--brass); color: #1a1612; box-shadow: 0 0 0 rgba(0,0,0,0), 0 0 14px rgba(201,164,92,.55); }
+.mouse-drag, .mouse-click { position: relative; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; color: var(--brass-2); }
+/* little arrows either side of the mouse: drag left and right */
+.mouse-drag::before, .mouse-drag::after { content: ""; position: absolute; top: 50%; width: .4rem; height: .4rem; margin-top: -.2rem; border: solid var(--paper-dim); border-width: 0 0 1.5px 1.5px; }
+.mouse-drag::before { left: -.15rem; transform: rotate(45deg); }
+.mouse-drag::after { right: -.15rem; transform: rotate(-135deg); }
+.controls-close {
+  position: absolute; top: .45rem; right: .45rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem;
+  border: 0; border-radius: 50%; background: transparent; color: var(--paper-dim); cursor: pointer;
+}
+.controls-close:hover, .controls-close:focus-visible { background: rgba(239,232,218,.1); color: var(--paper); }
+@media (prefers-reduced-motion: no-preference) {
+  .controls-legend { animation: legend-in .35s ease both; }
+  .mouse-drag svg { animation: nudge 2.4s ease-in-out infinite; }
+  .mouse-click svg { animation: press 2.4s ease-in-out infinite; }
+}
+@keyframes legend-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes press { 0%, 60%, 100% { transform: scale(1); } 70% { transform: scale(.86); } }
+/* too narrow for one row: stack the three */
+@media (max-width: 899px) { .controls-legend { flex-direction: column; align-items: flex-start; gap: .7rem; } .controls-legend .ctl + .ctl { padding-left: 0; border-left: 0; } }
+
+/* ---- a phone: coach marks on the real controls (the stick; a finger showing drag-to-look and tap) ---- */
+.coach-stick, .coach-look { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .coach-stick {
+    display: block; position: absolute; z-index: 4; pointer-events: none;
+    left: calc(1.25rem + env(safe-area-inset-left)); bottom: calc(5.25rem + env(safe-area-inset-bottom)); width: 6.5rem; height: 6.5rem;
+  }
+  .coach-ring { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--brass); box-shadow: 0 0 18px rgba(201,164,92,.45); }
+  .coach-look {
+    display: block; position: absolute; z-index: 2; pointer-events: none; left: 50%; top: 42%; width: 9rem; height: 4rem; margin-left: -4.5rem;
+  }
+  .coach-track { position: absolute; left: .75rem; right: .75rem; top: 1.25rem; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(239,232,218,.5), transparent); }
+  .coach-finger {
+    position: absolute; left: 50%; top: .5rem; width: 1.6rem; height: 1.6rem; margin-left: -.8rem; border-radius: 50%;
+    background: rgba(239,232,218,.85); box-shadow: 0 0 0 6px rgba(239,232,218,.18), 0 4px 12px rgba(0,0,0,.35);
+  }
+  .coach-label {
+    position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .3rem .65rem; border-radius: 999px;
+    font-size: .8rem; font-weight: 600; background: rgba(20,18,16,.82); color: var(--paper); border: 1px solid var(--line);
+  }
+  .coach-stick .coach-label { bottom: calc(100% + .7rem); }
+  .coach-look .coach-label { top: 2.9rem; }
+}
+@media (hover: none) and (pointer: coarse) and (min-width: 760px) { .coach-stick { left: auto; right: 2rem; bottom: 1.5rem; } }
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .coach-ring { animation: ring 1.8s ease-out infinite; }
+  /* drag left, drag right, back to the middle, then a tap */
+  .coach-finger { animation: finger 3.6s ease-in-out infinite; }
+}
+@keyframes ring { 0% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1.18); opacity: 0; } }
+@keyframes finger {
+  0%, 8% { transform: translateX(0) scale(1); opacity: 0; }
+  14% { opacity: 1; }
+  32% { transform: translateX(-3rem) scale(1); }
+  56% { transform: translateX(3rem) scale(1); }
+  72% { transform: translateX(0) scale(1); }
+  80% { transform: translateX(0) scale(.7); box-shadow: 0 0 0 14px rgba(239,232,218,.08); }
+  88% { transform: translateX(0) scale(1); opacity: 1; }
+  100% { transform: translateX(0) scale(1); opacity: 0; }
+}
