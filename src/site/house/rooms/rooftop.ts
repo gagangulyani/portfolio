@@ -18,10 +18,11 @@ export const PROPS: { what: string; x: number; z: number; r: number }[] = [
   { what: "flight cases", x: 8.25, z: 2.4, r: 0.55 },
   { what: "flight cases", x: 8.4, z: 1.55, r: 0.42 },
   { what: "cooler", x: 6.05, z: 2.6, r: 0.36 },
+  // plants: the urn reaches about 0.3 m round, the leafy one (every second plant) 0.42 m, as measured once loaded
   { what: "plant", x: 4.9, z: 2.6, r: 0.3 },
-  { what: "plant", x: 7.3, z: 2.6, r: 0.3 },
+  { what: "plant", x: 7.3, z: 2.5, r: 0.42 },
   { what: "plant", x: 8.6, z: 0.55, r: 0.3 },
-  { what: "plant", x: 8.6, z: -3.45, r: 0.3 },
+  { what: "plant", x: 8.5, z: -3.45, r: 0.42 },
   // white plastic chairs, set out facing the stage before anyone came
   { what: "chair", x: 5.45, z: 2.2, r: 0.34 },
   { what: "chair", x: 6.7, z: 2.15, r: 0.34 },

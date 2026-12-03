@@ -151,7 +151,7 @@ export function buildGarden(ctx: Ctx): Room {
     o.rotation.y = ry;
     g.add(o);
   };
-  put(plant("urn", 1.8), -2.12, 0, -6.55, 0.4);
+  put(plant("urn", 1.8), -1.85, 0, -6.55, 0.4); // its leaves reach 0.53 m: clear of the west glass (x -2.5)
   put(plant("urn", 1.1), 2.12, 0, -8.55, 1.1);
   put(plant("leafy", 0.75), 2.15, 0, -7.25);
   put(plant("aloe", 0.3), 2.08, 0, -6.05, 0.5);
@@ -161,7 +161,7 @@ export function buildGarden(ctx: Ctx): Room {
   const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshStandardMaterial({ color: "#5a7d3a", roughness: 1 }));
   moss.position.set(-1.1, 0.44, -8.83);
   g.add(moss);
-  put(plant("leafy", 0.42), -0.62, 0.3, -8.83, 2.0);
+  put(plant("leafy", 0.42), -0.62, 0.3, -8.79, 2.0);
   // a sprig in a bud vase on the table
   cyl(0.022, 0.03, 0.12, M.std("#5f7f8a", 0.3), [tx - 0.16, ty + 0.06, tz - 0.07], g, 12);
   const sprig = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), leafMat("#5c8a46"));

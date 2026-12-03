@@ -264,7 +264,7 @@ export function buildHall(ctx: Ctx): Room {
   }
   // two different planters either side of the door: a round pot with a leafy plant, a stone urn with a taller one
   const pl1 = plant("leafy", 0.9);
-  pl1.position.set(-1.05, 0, 3.35);
+  pl1.position.set(-1.05, 0, 3.55); // its leaves reach 0.45 m: clear of the front wall (z 3)
   g.add(pl1);
   const pl2 = plant("urn", 1.05);
   pl2.position.set(1.05, 0, 3.35);
