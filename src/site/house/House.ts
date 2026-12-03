@@ -10,7 +10,7 @@ import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef,
 import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
 import { roomsShown, Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
-import { Daylight, lampLevel, presetFor, type LightMode, type Preset } from "./daylight";
+import { Daylight, castsShadow, dimEnvironment, lampLevel, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
 import { buildStorm } from "./rooms/storm";
@@ -245,6 +245,11 @@ export class House {
       if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine) o.raycast = () => {};
     });
     this.shadowFlags();
+    // outdoors the light is the sun and the sky; models arrive later, so again once their files are in
+    const outdoors = [outside.group, facade.group, ...this.sides.map((s) => s.group), porch];
+    const dim = () => outdoors.forEach((g) => dimEnvironment(g));
+    dim();
+    void Promise.all([assets.ready("outside"), assets.ready("skin")]).then(dim);
     this.hitTargets = this.rooms.map((r) => r.group);
 
     // photos are uploaded the moment they decode; phones keep them smaller
@@ -803,9 +808,8 @@ export class House {
 
   /**
    * Who takes part in the sun's shadow: every lit surface receives it; walls, floors, furniture and models cast it.
-   * Flat planes (ground, glass, labels) and anything under 0.3 m (for instanced meshes: each copy, so grass and
-   * flowers) do not, so the
-   * one shadow pass stays cheap. Set before the first compile, so no shader changes later.
+   * Flat planes (ground, glass, labels), specks and grass and flowers (castsShadow) do not, so the one shadow
+   * pass stays cheap. Set before the first compile, so no shader changes later.
    */
   private shadowFlags() {
     const size = new THREE.Vector3();
@@ -817,7 +821,7 @@ export class House {
       if (!lit || mesh.geometry.type === "PlaneGeometry" || mesh.material.transparent) return;
       mesh.geometry.computeBoundingBox();
       mesh.geometry.boundingBox!.getSize(size).multiply(mesh.getWorldScale(new THREE.Vector3()));
-      mesh.castShadow = Math.max(size.x, size.y, size.z) >= 0.3;
+      mesh.castShadow = castsShadow(Math.max(size.x, size.y, size.z), !!(mesh as THREE.InstancedMesh).isInstancedMesh);
     });
   }
 

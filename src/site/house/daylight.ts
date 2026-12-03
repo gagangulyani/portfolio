@@ -32,16 +32,17 @@ export type Preset = {
 export const PRESETS: Record<PresetName, Preset> = {
   morning: {
     skyTop: "#8fc3ff", skyHorizon: "#f4f7ff",
-    sunDir: [0.55, 0.35, 0.75], sunColor: "#fff4e0", sun: 2.4,
-    hemiSky: "#cfe3ff", hemiGround: "#a08a70", hemi: 0.55,
+    sunDir: [0.55, 0.35, 0.75], sunColor: "#fff4e0", sun: 2.8,
+    hemiSky: "#cfe3ff", hemiGround: "#a08a70", hemi: 0.5,
     lamps: 0.35, patchColor: "#fff6e0", patch: 0.35, exposure: 1.0, cityLights: 0, stars: 0,
     storm: "#5d6b7a", stormGlow: 0.25,
   },
   golden: {
     skyTop: "#5b6fa8", skyHorizon: "#ffb36b",
-    sunDir: [-0.5, 0.12, 0.85], sunColor: "#ffb46b", sun: 2.4,
-    hemiSky: "#ffd2a0", hemiGround: "#5a3a2a", hemi: 0.55,
-    lamps: 0.75, patchColor: "#ffb46b", patch: 0.45, exposure: 1.05, cityLights: 0.4, stars: 0,
+    // low enough for long shadows, high enough that the lawn still takes the sun; the shade lit by a cool sky
+    sunDir: [-0.5, 0.22, 0.85], sunColor: "#ffb46b", sun: 3.6,
+    hemiSky: "#9aa8d0", hemiGround: "#4a3626", hemi: 0.55,
+    lamps: 0.75, patchColor: "#ffb46b", patch: 0.45, exposure: 1.15, cityLights: 0.4, stars: 0,
     storm: "#4a3a5c", stormGlow: 0.5,
   },
   night: {
@@ -52,6 +53,32 @@ export const PRESETS: Record<PresetName, Preset> = {
     storm: "#0d1018", stormGlow: 1,
   },
 };
+
+/**
+ * Outdoors, how much of the scene's environment light is kept. It is a lit room, the same at every hour, and it
+ * casts no shadows: at full strength it fills the shade on the lawn and the walls until no shadow shows.
+ */
+export const OUTDOOR_ENV = 0.3;
+
+/** Cut the environment light on everything under `root` (glass keeps its reflections). */
+export function dimEnvironment(root: THREE.Object3D, k = OUTDOOR_ENV) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const std = m as THREE.MeshStandardMaterial;
+      if (std.isMeshStandardMaterial && !std.transparent) std.envMapIntensity = k;
+    }
+  });
+}
+
+/**
+ * Whether a solid mesh casts the sun's shadow, by its largest size in metres. Everything down to a cup does; an
+ * instanced mesh is sized per copy, and grass and flowers (many hundreds of small copies) are left out.
+ */
+export function castsShadow(size: number, instanced: boolean) {
+  return size >= (instanced ? 0.3 : 0.05);
+}
 
 export function presetFor(mode: LightMode, now: Date): PresetName {
   if (mode !== "auto") return mode;
@@ -163,9 +190,14 @@ function skyMaterial() {
   });
 }
 
-/** The middle of the house and its garden, and a radius that takes in all of it (x ±10, y 0..7.5, z -14..9). */
-const HOUSE_MID: V3 = [0, 3.75, -2.5];
-const HOUSE_R = 16;
+/**
+ * The middle of the house and its garden, and a radius that takes in all of it: the house (x ±10, z -14..9) and the
+ * trees round it with their crowns (x, z ±18, y 0..7.5).
+ */
+const HOUSE_MID: V3 = [0, 3.75, 0];
+const HOUSE_R = 26;
+/** How far past the garden, down-sun, the shadow still reaches: a low sun lays a tree's shadow 30 m and more. */
+const LONG = 32;
 
 /**
  * Where the sun's shadow camera sits: back along the sun's direction from the middle of the house, square and
@@ -178,7 +210,7 @@ export function sunShadow(p: Preset): { position: V3; target: V3; half: number; 
     position: HOUSE_MID.map((c, i) => c + (p.sunDir[i] / l) * back) as V3,
     target: HOUSE_MID,
     half: HOUSE_R,
-    far: back + HOUSE_R + 1,
+    far: back + HOUSE_R + LONG,
   };
 }
 

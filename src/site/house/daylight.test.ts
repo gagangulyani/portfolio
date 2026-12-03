@@ -1,5 +1,6 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { PRESETS, mix, nextMode, presetFor } from "./daylight";
+import { OUTDOOR_ENV, PRESETS, castsShadow, dimEnvironment, mix, nextMode, presetFor } from "./daylight";
 
 const at = (h: number, m: number) => new Date(2026, 11, 3, h, m);
 
@@ -60,16 +61,26 @@ describe("the sun and the storm", () => {
 });
 
 describe("daytime balance", () => {
-  it("lets the sun outshine the sky's fill at least 3 to 1 by day, so shadows read (the scene's environment light adds 0.22 of fill)", () => {
+  it("lets the sun outshine the sky's fill on the lawn by day, so the trees' and the house's shadows read", () => {
+    // the ground takes the sun at its height above the horizon; the fill is the sky light plus what is left of the
+    // environment light outdoors (0.22, cut to OUTDOOR_ENV of it)
     for (const name of ["morning", "golden"] as const) {
       const p = PRESETS[name];
-      expect(p.sun / (p.hemi + 0.22), name).toBeGreaterThanOrEqual(3);
+      const up = p.sunDir[1] / Math.hypot(...p.sunDir);
+      expect((p.sun * up) / (p.hemi + 0.22 * OUTDOOR_ENV), name).toBeGreaterThanOrEqual(1.25);
     }
+  });
+
+  it("keeps the sky's fill cooler than the sun at golden hour, so the shade is blue and not golden", () => {
+    const p = PRESETS.golden;
+    const sky = new THREE.Color(p.hemiSky), sun = new THREE.Color(p.sunColor);
+    expect(sky.b / sky.r).toBeGreaterThan(1);
+    expect(sun.b / sun.r).toBeLessThan(1);
   });
 });
 
 describe("sunShadow", () => {
-  it("casts from where the sun (or moon) is, and covers the whole house and garden", async () => {
+  it("casts from where the sun (or moon) is, and covers the house, the trees and their long shadows", async () => {
     const THREE = await import("three");
     const { sunShadow } = await import("./daylight");
     (Object.keys(PRESETS) as (keyof typeof PRESETS)[]).forEach((name) => {
@@ -82,12 +93,17 @@ describe("sunShadow", () => {
       cam.lookAt(...s.target);
       cam.updateMatrixWorld();
       cam.updateProjectionMatrix();
-      for (const x of [-10, 10]) for (const y of [0, 7.5]) for (const z of [-14, 9]) {
+      const inside = (x: number, y: number, z: number) => {
         const p = new THREE.Vector3(x, y, z).project(cam);
         expect(Math.abs(p.x), `${name} ${x},${y},${z}`).toBeLessThanOrEqual(1);
-        expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
-        expect(Math.abs(p.z)).toBeLessThanOrEqual(1);
-      }
+        expect(Math.abs(p.y), `${name} ${x},${y},${z}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(p.z), `${name} ${x},${y},${z}`).toBeLessThanOrEqual(1);
+      };
+      // the house and the trees round it, crowns and all (they stand out to x ±14, z ±14, crowns 4 m across)
+      for (const x of [-18, 18]) for (const y of [0, 7.5]) for (const z of [-18, 18]) inside(x, y, z);
+      // and the lawn far down-sun of them, where a low sun lays their long shadows
+      const sun = new THREE.Vector3(...PRESETS[name].sunDir).setY(0).normalize();
+      for (const [x, z] of [[-14, -10], [13, 6], [5, 14]]) inside(x - sun.x * 30, 0, z - sun.z * 30);
     });
   });
 });
@@ -103,5 +119,29 @@ describe("lampLevel", () => {
     const { lampLevel } = await import("./daylight");
     expect(lampLevel({}, PRESETS.morning)).toBe(PRESETS.morning.lamps);
     expect(lampLevel({}, PRESETS.night)).toBe(PRESETS.night.lamps);
+  });
+});
+
+describe("dimEnvironment", () => {
+  it("cuts the environment light on everything outdoors, glass excepted", () => {
+    const wall = new THREE.MeshStandardMaterial(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 });
+    const g = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), wall), new THREE.Mesh(new THREE.PlaneGeometry(), glass));
+    dimEnvironment(g);
+    expect(wall.envMapIntensity).toBe(OUTDOOR_ENV);
+    expect(glass.envMapIntensity).toBe(1);
+  });
+});
+
+describe("castsShadow", () => {
+  it("lets every solid thing cast, down to a cup or a book on a shelf", () => {
+    expect(castsShadow(2.4, false)).toBe(true);
+    expect(castsShadow(0.26, false)).toBe(true); // a plant pot
+    expect(castsShadow(0.08, false)).toBe(true); // a cup
+  });
+
+  it("leaves out specks, and grass and flowers planted by the hundred", () => {
+    expect(castsShadow(0.02, false)).toBe(false);
+    expect(castsShadow(0.25, true)).toBe(false);
+    expect(castsShadow(1.2, true)).toBe(true); // a row of shrubs
   });
 });

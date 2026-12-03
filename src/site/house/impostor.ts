@@ -59,6 +59,19 @@ export function viewBlend(bearing: number, views: number) {
   return { a, b: (a + 1) % views, t: x * x * (3 - 2 * x) };
 }
 
+/** How much the crown's normal leans up from facing you: a little, so a tree is lit by the sun on your side of it. */
+const CROWN_UP = 0.35;
+/**
+ * The normal a tree card is lit with, seen from `toCam` (level, unit, from the tree to you): mostly toward you, a
+ * little up. The side of a crown you see faces you, so with the sun behind the tree it is in its own shade, a dark
+ * shape against the bright sky, and with the sun behind you it is lit. The card's shader does the same sums.
+ */
+export function crownNormal(toCam: number[]): [number, number, number] {
+  const n = [toCam[0], toCam[1] + CROWN_UP, toCam[2]];
+  const l = Math.hypot(n[0], n[1], n[2]);
+  return [n[0] / l, n[1] / l, n[2] / l];
+}
+
 /**
  * Photograph `model` from `views` bearings around it, level, with an orthographic camera, into one strip
  * (`size` px tall, each view as wide as the tree's footprint). Soft even light, so the card can be lit again in
@@ -169,8 +182,10 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
     .replace("#include <common>", `#include <common>\n${vary}`)
     .replace(
       "#include <beginnormal_vertex>",
-      // lit as a rounded crown: mostly from above, partly toward you
-      `${pre}\n#define IMP_PRE\n vec3 objectNormal = normalize(vec3(0.0, 1.0, 0.0) + 0.7 * impD);\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(1.0, 0.0, 0.0);\n#endif`,
+      // lit as the side of a crown you see: facing you, a little up (crownNormal). That is a direction in the world;
+      // three turns a normal by the tree's own matrix afterwards, so turn it back by that first (or each tree, set at
+      // its own angle, would be lit as if facing somewhere else)
+      `${pre}\n#define IMP_PRE\n vec3 objectNormal = transpose(mat3(modelMatrix * instanceMatrix)) * normalize(impD + vec3(0.0, ${CROWN_UP.toFixed(2)}, 0.0));\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(1.0, 0.0, 0.0);\n#endif`,
     )
     .replace(
       "#include <project_vertex>",
@@ -205,6 +220,8 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
 export function impostorMesh(imp: Impostor, at: V3[], scales: number[], yaws: number[] = []) {
   const geo = new THREE.PlaneGeometry(imp.width, imp.height).translate(0, imp.height / 2, 0);
   const mat = new THREE.MeshStandardMaterial({ map: imp.texture, alphaTest: 0.5, roughness: 0.9 });
+  // in the shadow pass the card turns its front to the sun, and three draws casters' back faces only by default
+  mat.shadowSide = THREE.DoubleSide;
   mat.onBeforeCompile = (s) => patch(s, imp.views);
   mat.customProgramCacheKey = () => `impostor${imp.views}`;
   const depth = new THREE.MeshDepthMaterial({ map: imp.texture, alphaTest: 0.5, depthPacking: THREE.RGBADepthPacking });
