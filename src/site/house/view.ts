@@ -80,3 +80,12 @@ export function photoFade(age: number): number {
   const x = Math.min(1, Math.max(0, age / 0.4));
   return x * x * (3 - 2 * x);
 }
+
+/**
+ * Where a door is heading: open (1) or shut (0). A shut door opens only when you are near and the room behind it
+ * has loaded; once it has started to open (a > 0.5) only nearness matters, so it never snaps back mid-swing.
+ */
+export function doorGoal(near: boolean, ready: boolean, a: number): 0 | 1 {
+  if (!near) return 0;
+  return ready || a > 0.5 ? 1 : 0;
+}

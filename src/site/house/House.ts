@@ -6,7 +6,7 @@ import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
-import { Sharpness, fovFor, phoneSpot, stopAt } from "./view";
+import { Sharpness, doorGoal, fovFor, phoneSpot, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
@@ -18,6 +18,7 @@ import { mergeStatic } from "./bake";
 const ALWAYS = ["outside", "skin", "hall", "landing", "living", "work"];
 /** Behind doors: loaded after the house shows, and their doors open once they are in. */
 export const GATED: RoomId[] = ["studio", "mosh", "contact"];
+const DOOR_NAME: Partial<Record<RoomId, string>> = { studio: "studio", mosh: "rooftop", contact: "garden room" };
 
 // A walkable house. You move between "spots" (tour stops), tap the floor to walk, drag to look,
 // or use WASD / arrow keys. Paths between rooms go through doors and up the stairs.
@@ -32,6 +33,8 @@ type Callbacks = {
   onRoom: (id: RoomId) => void;
   /** The browser dropped the 3D context; the loop has stopped. */
   onLost: () => void;
+  /** a door is waiting for its room to load ("Opening the studio…"), or null when none is */
+  onLoading?: (text: string | null) => void;
 };
 
 /** Seconds the tour waits at each stop. */
@@ -96,7 +99,10 @@ export class House {
   private keys = new Set<string>();
   /** On-screen stick for touch: x steps sideways, y walks (-1 forward). Looking is a drag on the house. */
   private stick = { x: 0, y: 0 };
-  private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[] }[] = [];
+  private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
+  /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
+  private entered = new Set<RoomId>(["hall", "living", "work", "landing"]);
+  private loadingSaid: string | null = null;
   private room: RoomId = "hall";
 
   // tour
@@ -184,7 +190,7 @@ export class House {
         room.group.children.filter((c) => c.userData.doorway).forEach((c) => this.rooms[0].group.add(c));
       if (room.door?.pivot) {
         const d = room.door;
-        this.doors.push({ pivot: d.pivot!, open: d.open ?? 1.75, a: 0, at: [new THREE.Vector3(...d.inside), new THREE.Vector3(...d.outside)] });
+        this.doors.push({ pivot: d.pivot!, open: d.open ?? 1.75, a: 0, at: [new THREE.Vector3(...d.inside), new THREE.Vector3(...d.outside)], room: room.id, name: DOOR_NAME[room.id] ?? room.name });
       }
     });
     // porch outside the front door
@@ -222,6 +228,8 @@ export class House {
       .then(() => this.warm());
     this.ready = Promise.all([compiled, Promise.race([groundFloor, later(6000)])]).then(() => {
       this.isReady = true;
+      if (GATED.includes(startRoom)) this.entered.add(startRoom);
+      GATED.forEach((id) => assets.ready(id).then(() => this.prepareRoom(id)));
       // the rooms behind doors, nearest first
       const near = (id: RoomId) => new THREE.Vector3(...spots.find((s) => s.room === id)!.pos).distanceTo(this.pos);
       assets.start([...GATED].sort((x, y) => near(x) - near(y)));
@@ -522,7 +530,10 @@ export class House {
       return;
     }
     const seg = this.path[0];
-    if (seg) {
+    // a walk through a door waits at the door until the room behind it is ready
+    if (seg && !this.canEnter(seg.to.x, seg.to.y, seg.to.z)) {
+      this.yaw += angDiff(this.yaw, Math.atan2(-(seg.to.x - this.pos.x), -(seg.to.z - this.pos.z))) * Math.min(1, dt * 5);
+    } else if (seg) {
       const d = seg.to.clone().sub(this.pos);
       const flat = Math.hypot(d.x, d.z);
       const len = d.length();
@@ -553,7 +564,7 @@ export class House {
         const feet = this.pos.y - EYE;
         const tryMove = (x: number, z: number) => {
           const fl = floorAt(x, z, feet);
-          if (fl === null) return false;
+          if (fl === null || !this.canEnter(x, fl + EYE, z)) return false;
           this.pos.set(x, fl + EYE, z);
           return true;
         };
@@ -661,6 +672,34 @@ export class House {
     this.renderer.render(this.scene, this.camera);
     culled.forEach((o) => (o.frustumCulled = true));
     restore();
+  }
+
+  /**
+   * A room behind a door has loaded: compile its shaders and upload its textures while the door is still shut,
+   * then let it open. Nothing about the room is new to the GPU when you walk in.
+   */
+  private async prepareRoom(id: RoomId) {
+    if (this.photoOwner.disposed || this.entered.has(id)) return;
+    const room = this.rooms.find((r) => r.id === id)!;
+    const was = room.group.visible;
+    room.group.visible = true;
+    const restore = this.showAll();
+    const p = this.renderer.compileAsync(room.group, this.camera, this.scene).catch(() => {});
+    restore();
+    room.group.visible = was;
+    await p;
+    if (this.photoOwner.disposed) return;
+    room.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!m || Array.isArray(m)) return;
+      [m.map, m.normalMap, m.roughnessMap, m.emissiveMap].forEach((t) => t && this.renderer.initTexture(t));
+    });
+    this.entered.add(id);
+  }
+
+  /** You may stand at (x, y, z): not inside a room whose door is still waiting for it to load. */
+  private canEnter(x: number, y: number, z: number) {
+    return this.entered.has(roomAt(x, y, z));
   }
 
   /**
@@ -823,12 +862,24 @@ export class House {
     }
 
     // doors open as you come near
+    let waiting: string | null = null;
     this.doors.forEach((d) => {
       const near = d.at.some((p) => Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 2.4 && Math.abs(p.y - this.pos.y) < 1.5);
-      const goal = near ? 1 : 0;
+      const ready = this.entered.has(d.room);
+      const goal = doorGoal(near, ready, d.a);
+      const bar = d.pivot.userData.loadBar as THREE.Object3D | undefined;
+      if (bar) {
+        bar.visible = near && !ready;
+        if (bar.visible) bar.scale.x = Math.max(0.02, houseAssets().progress(d.room));
+      }
+      if (near && !ready) waiting = `Opening the ${d.name}…`;
       d.a += (goal - d.a) * Math.min(1, dt * (this.reduce ? 60 : 3));
       d.pivot.rotation.y = (d.pivot.userData.base ??= d.pivot.rotation.y) + d.open * d.a;
     });
+    if (waiting !== this.loadingSaid) {
+      this.loadingSaid = waiting;
+      this.cb.onLoading?.(waiting);
+    }
 
     const room = roomAt(this.pos.x, this.pos.y, this.pos.z);
     if (room !== this.room) {

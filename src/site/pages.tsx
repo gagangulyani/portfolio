@@ -92,6 +92,7 @@ export function Home() {
   const [card, setCard] = useState<{ title: string; text: string; page?: string; href?: string; cta?: string } | null>(null);
   const [touring, setTouring] = useState(false);
   const [lost, setLost] = useState(false);
+  const [loading, setLoading] = useState<string | null>(null);
   const [map, setMap] = useState(false);
   const [playing, setPlaying] = useState(false);
   // how-to hint, until the visitor first touches the house
@@ -161,6 +162,7 @@ export function Home() {
     onTour: setTouring,
     onRoom: setRoom,
     onLost: () => setLost(true),
+    onLoading: setLoading,
   };
 
   const go = (id: string) => {
@@ -194,6 +196,9 @@ export function Home() {
             <span className="house-hint-touch">Walk with the stick, drag anywhere else to look. Tap the floor or a door sign to go there.</span>
           </p>
         )}
+
+        {/* a door waiting for its room: the brass line under the door shows it; this tells screen readers */}
+        <p className="sr-only" aria-live="polite">{loading ?? ""}</p>
 
         {lost && (
           <div className="house-lost" role="alert">

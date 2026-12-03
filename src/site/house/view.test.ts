@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Sharpness, fitSize, fovFor, phoneSpot, photoFade, stopAt } from "./view";
+import { Sharpness, doorGoal, fitSize, fovFor, phoneSpot, photoFade, stopAt } from "./view";
 
 const hFov = (v: number, aspect: number) => (2 * Math.atan(Math.tan((v * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
@@ -107,5 +107,19 @@ describe("photoFade", () => {
   it("clamps outside the fade", () => {
     expect(photoFade(-1)).toBe(0);
     expect(photoFade(9)).toBe(1);
+  });
+});
+
+describe("doorGoal", () => {
+  it("keeps a shut door shut until its room is ready", () => {
+    expect(doorGoal(true, false, 0)).toBe(0);
+    expect(doorGoal(true, true, 0)).toBe(1);
+  });
+  it("never re-gates a door that is already opening", () => {
+    expect(doorGoal(true, false, 0.6)).toBe(1);
+  });
+  it("closes when you walk away, ready or not", () => {
+    expect(doorGoal(false, true, 1)).toBe(0);
+    expect(doorGoal(false, false, 0)).toBe(0);
   });
 });

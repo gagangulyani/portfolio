@@ -81,6 +81,12 @@ export function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e" | 
   g.add(dw);
   const leaf = doorLeaf(W, H, undefined, paint);
   const frame = M.walnut();
+  // while the room behind is still loading, a brass line grows out from the middle of the light under the door
+  // (House sets scale.x to the room's progress)
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.012, 0.012), M.glow("#e0b25c"));
+  bar.visible = false;
+  dw.add(bar);
+  leaf.userData.loadBar = bar;
   const pool = new THREE.Mesh(
     new THREE.PlaneGeometry(W - 0.04, 0.55),
     new THREE.MeshBasicMaterial({ map: spillTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5, toneMapped: false }),
@@ -93,6 +99,7 @@ export function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e" | 
     box(0.09, H + 0.09, 0.03, frame, [x + W / 2 + 0.045, y + (H + 0.09) / 2, fz], dw);
     box(W + 0.18, 0.09, 0.03, frame, [x, y + H + 0.045, fz], dw);
     box(W - 0.06, 0.014, 0.04, M.glow("#ffc27a"), [x, y + 0.007, z + 0.01], dw);
+    bar.position.set(x, y + 0.02, z + 0.04);
     pool.rotation.set(-Math.PI / 2, 0, 0); // bright edge at the door
     pool.position.set(x, y + 0.004, z + 0.08 + 0.275);
   } else {
@@ -106,6 +113,8 @@ export function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e" | 
     box(0.03, 0.09, W + 0.18, frame, [fx, y + H + 0.045, z], dw);
     // light from the room beyond: a bright gap at the threshold and a soft pool on the hall floor
     box(0.04, 0.014, W - 0.06, M.glow("#ffc27a"), [x + out * 0.01, y + 0.007, z], dw);
+    bar.position.set(x + out * 0.04, y + 0.02, z);
+    bar.rotation.y = Math.PI / 2;
     pool.rotation.set(-Math.PI / 2, 0, out > 0 ? Math.PI / 2 : -Math.PI / 2); // bright edge at the door
     pool.position.set(x + out * (0.08 + 0.275), y + 0.004, z);
   }
