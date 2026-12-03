@@ -105,6 +105,8 @@ export class House {
   private stick = { x: 0, y: 0 };
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
   /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
+  /** a gated room's outside windows, curtained, drawn while the room itself is not */
+  private blinds = new Map<RoomId, THREE.Group>();
   private entered = new Set<RoomId>(["hall", "living", "work", "landing"]);
   private loadingSaid: string | null = null;
   private room: RoomId = "hall";
@@ -162,8 +164,11 @@ export class House {
     this.daylight.onChange((p) => outside.onPreset(p));
     this.sides = assets.scope("outside", () => [buildCalm(this.reduce), buildStorm(this.reduce, this.daylight)]);
     // the outside of the house: never culled with a room, so the house is whole from everywhere
-    const facade = assets.scope("skin", () => buildFacade());
+    const facade = assets.scope("skin", () => buildFacade(GATED));
     this.scene.add(facade.group);
+    // kept out of the bake: each shows only while its room is not drawn
+    facade.blinds.forEach((b) => this.scene.add(b));
+    this.blinds = facade.blinds;
     this.daylight.onChange((p) => facade.onPreset(p));
     // haze in the horizon colour: far layers fade and feel quiet; rooms are all closer than 30 m
     this.scene.fog = new THREE.Fog("#000", 30, 140);
@@ -343,6 +348,7 @@ export class House {
       if (d && d.a > 0.01 && i > 0) show.add(r.id);
     });
     this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
+    this.blinds.forEach((b, id) => (b.visible = !show.has(id)));
     // the sun's shadow map is drawn only when something changes: a hidden room casts nothing, so redraw it
     const shown = [...show].sort().join();
     if (shown !== this.shadowKey) {

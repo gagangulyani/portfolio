@@ -10,7 +10,8 @@ import type { RoomId } from "./shared";
 // hall, lime plaster on the wings, a sandstone plinth, chajjas over the windows, parapets on the roofs.
 
 type Wall = "n" | "s" | "e" | "w";
-export type FaceOpening = { at: number; width: number; bottom: number; height: number; kind: Opening["kind"] };
+/** An opening in an outside face; `room` is the room it lets into. */
+export type FaceOpening = { room: RoomId; at: number; width: number; bottom: number; height: number; kind: Opening["kind"] };
 /** A rectangle of outside wall: on `wall` side of `room`, at plane `at` (z for n/s, x for e/w), from..to along it. */
 export type Face = { room: RoomId; wall: Wall; at: number; from: number; to: number; y0: number; y1: number; openings: FaceOpening[] };
 
@@ -68,7 +69,7 @@ export function outerFaces(): Face[] {
           .forEach(([y0, y1]) => {
             const openings = b.openings
               .filter((op) => op.wall === wall && op.at > a && op.at < c)
-              .map((op) => ({ at: op.at, width: op.width, bottom: b.y0 + (op.bottom ?? 0), height: op.height, kind: op.kind }))
+              .map((op) => ({ room: id, at: op.at, width: op.width, bottom: b.y0 + (op.bottom ?? 0), height: op.height, kind: op.kind }))
               .filter((op) => op.bottom < y1 && op.bottom + op.height > y0);
             raw.push({ room: id, wall, at: s.at, from: a, to: c, y0, y1, openings });
           });
@@ -228,7 +229,13 @@ function bougainvillea(vines: { path: V3[]; count: number }[], seed: number, par
   parent.add(bracts, leaves);
 }
 
-export function buildFacade() {
+/**
+ * The skin of the house. `gated` rooms load only when you go to their door; until then their room is not drawn,
+ * so each of their outside openings gets its own glass with a drawn sheer behind it (`blinds`, one group per room,
+ * shown while that room is hidden): by day the glass catches the light over a pale curtain, at night the curtain
+ * glows warm as if a lamp were on inside.
+ */
+export function buildFacade(gated: RoomId[] = []) {
   const g = new THREE.Group();
   g.name = "facade";
   const plaster = surface("plaster-out", { color: "#e7d3b3", tile: 2.5, roughness: 0.95, normal: 0.6 });
@@ -237,8 +244,38 @@ export function buildFacade() {
   const roofMat = surface("concrete", { color: "#b9b2a8", tile: 3 });
   const glow = new THREE.MeshBasicMaterial({ color: "#ffb860", toneMapped: false });
 
+  const blinds = new Map<RoomId, THREE.Group>();
+  const pane = new THREE.MeshPhysicalMaterial({ color: "#c9d6dc", roughness: 0.06, metalness: 0, transparent: true, opacity: 0.32, envMapIntensity: 2.5 });
+  // pleats: soft light and shade across, 9 folds to the metre (the slab's UVs are in metres), a little uneven
+  const pleats = canvasTex(256, 8, (x) => {
+    for (let i = 0; i < 256; i++) {
+      const t = (i / 256) * 9 * Math.PI * 2;
+      const v = 0.82 + 0.13 * Math.sin(t) + 0.05 * Math.sin(t * 0.37 + 1.3);
+      x.fillStyle = `rgb(${Math.round(255 * v)},${Math.round(250 * v)},${Math.round(238 * v)})`;
+      x.fillRect(i, 0, 1, 8);
+    }
+  });
+  pleats.wrapS = pleats.wrapT = THREE.RepeatWrapping;
+  const sheer = new THREE.MeshStandardMaterial({ color: "#efe6d6", map: pleats, emissiveMap: pleats, roughness: 1, emissive: "#000000" });
+  const mullion = M.std("#16191c", 0.5, 0.3);
   outerFaces().forEach((f) => {
     const { slab } = frame(f);
+    f.openings
+      .filter((o) => gated.includes(o.room) && o.kind !== "door" && o.kind !== "arch")
+      .forEach((o) => {
+        if (!blinds.has(o.room)) blinds.set(o.room, Object.assign(new THREE.Group(), { name: `blind:${o.room}` }));
+        const b = blinds.get(o.room)!;
+        const a0 = o.at - o.width / 2, a1 = o.at + o.width / 2;
+        slab(pane, a0, a1, o.bottom, o.bottom + o.height, 0.008, -0.03, b);
+        // frame bars at the ends and at least every 1.25 m, as the room's own glazing has
+        const bays = Math.max(1, Math.ceil(o.width / 1.25));
+        for (let k = 0; k <= bays; k++) {
+          const x = a0 + (o.width * k) / bays;
+          slab(mullion, x - 0.025, x + 0.025, o.bottom, o.bottom + o.height, 0.06, -0.05, b);
+        }
+        // the sheer hangs a hand's width inside, in soft folds read from the light, a little short of the sill
+        slab(sheer, a0, a1, o.bottom + 0.02, o.bottom + o.height, 0.01, -0.14, b);
+      });
     const hall = f.room === "hall";
     // the wall: brick on the hall, plaster on the wings, a sandstone plinth below
     cutAround(f.from, f.to, Math.max(f.y0, PLINTH), f.y1, f.openings).forEach(([a, b, y0, y1]) => slab(hall ? brick : plaster, a, b, y0, y1, SKIN, 0.004, g));
@@ -385,10 +422,12 @@ export function buildFacade() {
   g.traverse((o) => o.userData.lampGlow && lampGlow.push(o));
   return {
     group: g,
+    blinds,
     onPreset(p: Preset) {
       // the jaali and jharokha glow, the lantern and the diyas: on from golden hour, brightest at night
       const on = p.lamps > 0.5;
       glow.color.set("#ffb860").multiplyScalar(on ? p.lamps : 0.08);
+      sheer.emissive.set("#ffb36a").multiplyScalar(on ? 0.55 * p.lamps : 0);
       lampGlow.forEach((o) => (o.visible = true));
       flames.visible = on;
     },

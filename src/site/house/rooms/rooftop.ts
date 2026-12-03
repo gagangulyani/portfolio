@@ -1,37 +1,31 @@
 import * as THREE from "three";
-import { surface } from "../assets";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { instances, surface } from "../assets";
 import { gigs, links } from "../../content";
-import { M, box, canvasTex, contactShadow, cyl, neon, photoPlane, rbox, shell, type Lazy, type V3 } from "../kit";
+import { M, box, canvasTex, contactShadow, cyl, neon, photoPlane, plant, rbox, shell, type Lazy, type V3 } from "../kit";
 import { EYE, ROOMS, UP } from "../plan";
 import { hot, onWall, addDoorUp, deg, type Ctx, type Room } from "./shared";
 
 /** Dark stage boards running east-west, one texture tile = 1.28 m. */
-/** Friends who came early: where each stands (or sits), which way they face, how tall, how far they lean. */
-const FRIENDS = [
-  { x: 5.0, z: 2.62, y: UP, face: Math.PI, h: 1.0, lean: 0.08 }, // leaning on the south rail, looking out
-  { x: 5.45, z: 2.6, y: UP, face: Math.PI + 0.3, h: 0.94, lean: 0.06 },
-  { x: 8.55, z: -0.3, y: UP, face: -Math.PI / 2, h: 1.02, lean: 0.05 }, // by the east parapet
-  { x: 7.4, z: 2.0, y: UP, face: Math.PI * 0.8, h: 0.96, lean: 0 },
-];
-
 /** Floor footprints (centre and radius, m) of everything standing on the roof, kept clear of the tour stops. */
-export const PROPS: { x: number; z: number; r: number }[] = [
-  { x: 4.4, z: -4.25, r: 0.42 }, // speaker stacks
-  { x: 8.35, z: -4.35, r: 0.42 },
-  { x: 5.75, z: -3.98, r: 0.7 }, // DJ table
-  { x: 4.85, z: -3.86, r: 0.3 }, // wedges
-  { x: 6.65, z: -3.86, r: 0.3 },
-  { x: 5.05, z: -3.82, r: 0.13 }, // mic stand
-  { x: 7.05, z: -4.3, r: 0.25 }, // guitar
-  { x: 8.25, z: 2.4, r: 0.55 }, // flight cases
-  { x: 8.4, z: 1.55, r: 0.42 },
-  { x: 6.05, z: 2.6, r: 0.36 }, // cooler
-  { x: 4.9, z: 2.6, r: 0.3 }, // plants
-  { x: 7.3, z: 2.6, r: 0.3 },
-  { x: 8.6, z: 0.55, r: 0.3 },
-  { x: 8.6, z: -3.45, r: 0.3 },
-  ...FRIENDS.map((f) => ({ x: f.x, z: f.z, r: 0.25 })),
+export const PROPS: { what: string; x: number; z: number; r: number }[] = [
+  { what: "speaker", x: 4.4, z: -4.25, r: 0.42 },
+  { what: "speaker", x: 8.35, z: -4.35, r: 0.42 },
+  { what: "dj table", x: 5.75, z: -3.98, r: 0.7 },
+  { what: "wedge", x: 4.85, z: -3.86, r: 0.3 },
+  { what: "wedge", x: 6.65, z: -3.86, r: 0.3 },
+  { what: "mic stand", x: 5.05, z: -3.82, r: 0.13 },
+  { what: "guitar", x: 7.05, z: -4.3, r: 0.25 },
+  { what: "flight cases", x: 8.25, z: 2.4, r: 0.55 },
+  { what: "flight cases", x: 8.4, z: 1.55, r: 0.42 },
+  { what: "cooler", x: 6.05, z: 2.6, r: 0.36 },
+  { what: "plant", x: 4.9, z: 2.6, r: 0.3 },
+  { what: "plant", x: 7.3, z: 2.6, r: 0.3 },
+  { what: "plant", x: 8.6, z: 0.55, r: 0.3 },
+  { what: "plant", x: 8.6, z: -3.45, r: 0.3 },
+  // white plastic chairs, set out facing the stage before anyone came
+  { what: "chair", x: 5.45, z: 2.2, r: 0.34 },
+  { what: "chair", x: 6.7, z: 2.15, r: 0.34 },
+  { what: "chair", x: 8.3, z: -0.5, r: 0.34 },
 ];
 
 // ---------------- the pit: MoshGrid, on the roof ----------------
@@ -312,29 +306,24 @@ export function buildRooftop(ctx: Ctx): Room {
   run([DX, DZ], [8.1, -4.1], BY + 0.006);
   run([7.6, -3.75], [8.0, 1.3], UP + 0.006);
   [[7.7, -2.5], [7.85, -0.6], [7.95, 0.9]].forEach(([x, z]) => box(0.09, 0.004, 0.12, M.std("#c8b48a", 0.8), [x, UP + 0.013, z], g)); // tape
-  // plants along the parapet
-  const pot = M.std("#7a4a34", 0.85);
-  const leaf = new THREE.MeshStandardMaterial({ color: "#3f6e3a", roughness: 0.9 });
-  [[4.9, 2.6], [7.3, 2.6], [8.6, 0.55], [8.6, -3.45]].forEach(([x, z], i) => {
-    cyl(0.17, 0.13, 0.32, pot, [x, UP + 0.16, z], g, 12);
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 + (i % 2) * 0.06, 0), leaf);
-    bush.position.set(x, UP + 0.55, z);
-    bush.scale.y = 1.3;
-    g.add(bush);
+  // real plants along the parapet (Poly Haven, CC0), and the plastic chairs set out facing the stage
+  PROPS.filter((p) => p.what === "plant").forEach((p, i) => {
+    const pl = plant(i % 2 ? "leafy" : "urn", i % 2 ? 0.8 : 1.0);
+    pl.position.set(p.x, UP, p.z);
+    pl.rotation.y = i * 1.7;
+    g.add(pl);
   });
-  // friends who came early: one instanced mesh, leaning on the parapets
-  const person = mergeGeometries([
-    new THREE.CapsuleGeometry(0.17, 0.85, 4, 10).translate(0, 0.62, 0),
-    new THREE.SphereGeometry(0.11, 12, 10).translate(0, 1.3, 0), // capsule top is at 1.215
-  ]);
-  const people = new THREE.InstancedMesh(person, new THREE.MeshStandardMaterial({ roughness: 0.9 }), FRIENDS.length);
-  const pm = new THREE.Matrix4(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), ps = new THREE.Vector3(), pc = new THREE.Color();
-  FRIENDS.forEach((f, i) => {
-    pq.setFromEuler(new THREE.Euler(f.lean, f.face, 0));
-    people.setMatrixAt(i, pm.compose(pv.set(f.x, f.y, f.z), pq, ps.set(1, f.h, 1)));
-    people.setColorAt(i, pc.set(["#1c2026", "#241a1e", "#1b211b", "#201c26"][i % 4])); // dark, so they read as silhouettes
-  });
-  g.add(people);
+  const chairs = PROPS.filter((p) => p.what === "chair");
+  g.add(
+    instances(
+      "monobloc",
+      chairs.map((p, i) => {
+        // turned toward the stage (north, -z), each a little off square
+        const face = Math.atan2(5.75 - p.x, -4 - p.z) + (i - 1) * 0.15;
+        return new THREE.Matrix4().compose(new THREE.Vector3(p.x, UP, p.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), face), new THREE.Vector3(1, 1, 1));
+      }),
+    ),
+  );
 
   // gig posters on the dark-clad hall wall, pasted slightly askew
   const poster = (lines: string[], bg: string, ink: string, accent: string) =>

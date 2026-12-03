@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { surface } from "../assets";
+import { model, surface } from "../assets";
 import { links } from "../../content";
-import { M, box, canvasTex, contactShadow, cyl, neon, plant, rbox, shell, sign, type Lazy } from "../kit";
+import { M, box, canvasTex, contactShadow, cyl, neon, plant, shell, sign, type Lazy } from "../kit";
 import { EYE, ROOMS } from "../plan";
 import { hot, addDoor, dressOpenings, type Ctx, type Room, type Action } from "./shared";
 
@@ -11,111 +11,23 @@ import { hot, addDoor, dressOpenings, type Ctx, type Room, type Action } from ".
 
 const leafMat = (c: string) => M.std(c, 0.8);
 
-/** A tall fiddle-leaf fig: a thin trunk with big paddle leaves. */
-function fiddleLeaf(h: number) {
-  const g = new THREE.Group();
-  cyl(0.2, 0.15, 0.4, M.std("#3b3a37", 0.7), [0, 0.2, 0], g);
-  cyl(0.025, 0.035, h - 0.4, M.std("#5a4430", 0.9), [0, 0.4 + (h - 0.4) / 2, 0], g, 8);
-  const leaf = leafMat("#2e5a34");
-  for (let i = 0; i < 14; i++) {
-    const a = i * 2.4;
-    const y = 0.9 + (i / 14) * (h - 0.9);
-    const l = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), leaf);
-    l.scale.set(1, 1.5, 0.12);
-    l.position.set(Math.cos(a) * 0.14, y, Math.sin(a) * 0.14);
-    l.rotation.set(0.5, -a + Math.PI / 2, 0.3);
-    g.add(l);
-  }
-  return g;
-}
-
-/** Snake plant: stiff upright blades in a low pot. */
-function snakePlant(h: number) {
-  const g = new THREE.Group();
-  cyl(0.15, 0.13, 0.28, M.std("#b7a68c", 0.9), [0, 0.14, 0], g);
-  const blade = leafMat("#3d6b3a");
-  for (let i = 0; i < 9; i++) {
-    const a = i * 2.1;
-    const bh = h * (0.6 + ((i * 37) % 10) / 25);
-    const b = box(0.06, bh, 0.012, blade, [Math.cos(a) * 0.07, 0.28 + bh / 2, Math.sin(a) * 0.07], g);
-    b.rotation.set(Math.sin(a) * 0.12, a, Math.cos(a) * 0.12);
-  }
-  return g;
-}
-
-/** A fern: many thin fronds arching out of a pot. */
-function fern(r: number, potColor = "#8c5a3c") {
-  const g = new THREE.Group();
-  cyl(0.14, 0.11, 0.24, M.std(potColor, 0.9), [0, 0.12, 0], g);
-  const frond = leafMat("#4f7d3c");
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const f = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), frond);
-    f.scale.set(0.32, 0.06, 1);
-    f.position.set(Math.cos(a) * r * 0.6, 0.3 + (i % 2) * 0.05, Math.sin(a) * r * 0.6);
-    f.rotation.set(-0.35, Math.PI / 2 - a, 0);
-    g.add(f);
-  }
-  return g;
-}
-
-/** A pot hung from the ceiling on three cords, with trailing stems. */
+/** A potted plant hung from the ceiling (`top`) on three cords, `drop` metres down. */
 function hangingPlant(top: number, drop: number) {
   const g = new THREE.Group();
   const y = top - drop;
-  cyl(0.13, 0.09, 0.16, M.std("#e9e2d4", 0.9), [0, y, 0], g);
+  // a real leafy plant in its pot (Poly Haven, CC0), hung on three cords
+  const pl = plant("leafy", 0.42);
+  pl.position.y = y - 0.12;
+  g.add(pl);
   const cord = M.std("#6b5a48", 0.9);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
     const c = cyl(0.004, 0.004, drop, cord, [Math.cos(a) * 0.06, y + drop / 2, Math.sin(a) * 0.06], g, 4);
     c.rotation.set(Math.sin(a) * 0.07, 0, -Math.cos(a) * 0.07);
   }
-  const leaf = leafMat("#4a7f3f");
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    const len = 0.35 + ((i * 3) % 5) * 0.09;
-    for (let k = 0; k < 5; k++) {
-      const l = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), leaf);
-      l.scale.set(1, 0.6, 0.3);
-      const t = k / 4;
-      l.position.set(Math.cos(a) * (0.12 + t * 0.03), y + 0.06 - t * len, Math.sin(a) * (0.12 + t * 0.03));
-      g.add(l);
-    }
-  }
   return g;
 }
 
-/** A low wooden lounge chair with a cream cushion and a blanket over one arm. Faces -z. */
-function loungeChair() {
-  const g = new THREE.Group();
-  const wood = M.std("#8a6444", 0.6);
-  [-0.26, 0.26].forEach((x) => {
-    box(0.05, 0.05, 0.66, wood, [x, 0.48, 0], g); // arm
-    box(0.05, 0.46, 0.05, wood, [x, 0.23, -0.28], g);
-    box(0.05, 0.46, 0.05, wood, [x, 0.23, 0.28], g);
-  });
-  const cushion = M.std("#eee4d0", 0.95);
-  rbox(0.48, 0.1, 0.56, 0.04, cushion, [0, 0.32, 0], g);
-  const back = rbox(0.48, 0.5, 0.08, 0.04, cushion, [0, 0.6, 0.27], g);
-  back.rotation.x = -0.25;
-  // the blanket thrown over the arm: someone was just sitting here
-  const wool = M.std("#7a4a3a", 0.95);
-  box(0.16, 0.02, 0.5, wool, [0.27, 0.515, 0.02], g);
-  box(0.012, 0.24, 0.44, wool, [0.35, 0.4, 0.02], g);
-  return g;
-}
-
-/** A plain dark wooden side chair with a woven seat. Faces -z. */
-function sideChair() {
-  const g = new THREE.Group();
-  const wood = M.std("#3a2c22", 0.55);
-  [-0.2, 0.2].forEach((x) => [-0.19, 0.19].forEach((z) => box(0.035, 0.44, 0.035, wood, [x, 0.22, z], g)));
-  box(0.44, 0.04, 0.42, M.std("#c2a26e", 0.95), [0, 0.46, 0], g);
-  [-0.2, 0.2].forEach((x) => box(0.035, 0.42, 0.035, wood, [x, 0.69, 0.19], g));
-  box(0.44, 0.09, 0.03, wood, [0, 0.86, 0.19], g);
-  box(0.44, 0.05, 0.03, wood, [0, 0.66, 0.19], g);
-  return g;
-}
 
 export function buildGarden(ctx: Ctx): Room {
   const g = new THREE.Group();
@@ -152,11 +64,12 @@ export function buildGarden(ctx: Ctx): Room {
   g.add(hi);
 
   // ---- the seat: two different chairs side by side facing the glass, a small round table between them ----
-  const lounge = loungeChair();
+  // a mid-century lounge chair and a deep armchair (Poly Haven), turned to face the glass
+  const lounge = new THREE.Group().add(model("lounge-chair", { height: 0.85 }).rotateY(Math.PI));
   lounge.position.set(-1.98, 0, -8.25);
   lounge.rotation.y = -0.08;
   g.add(lounge);
-  const side = sideChair();
+  const side = new THREE.Group().add(model("armchair", { height: 0.82 }).rotateY(Math.PI));
   side.position.set(-0.86, 0, -8.2);
   side.rotation.y = 0.12;
   g.add(side);
@@ -238,10 +151,10 @@ export function buildGarden(ctx: Ctx): Room {
     o.rotation.y = ry;
     g.add(o);
   };
-  put(fiddleLeaf(1.9), -2.12, 0, -6.55, 0.4);
+  put(plant("urn", 1.8), -2.12, 0, -6.55, 0.4);
   put(plant("urn", 1.1), 2.12, 0, -8.55, 1.1);
-  put(snakePlant(0.75), 2.15, 0, -7.25);
-  put(fern(0.38), 2.08, 0, -6.05, 0.5);
+  put(plant("leafy", 0.75), 2.15, 0, -7.25);
+  put(plant("aloe", 0.3), 2.08, 0, -6.05, 0.5);
   put(hangingPlant(R.h, 0.85), -1.95, 0, -8.55);
   // on the ledge: a moss ball in a shallow bowl, and a small leafy plant
   cyl(0.14, 0.1, 0.07, M.std("#d9cfbd", 0.9), [-1.1, 0.335, -8.83], g, 20);

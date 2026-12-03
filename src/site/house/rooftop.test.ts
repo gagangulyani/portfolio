@@ -16,6 +16,11 @@ describe("the rooftop gig props", () => {
     for (const p of PROPS) expect(p.x - p.r > 3.9 || Math.abs(p.z + 4.25) - p.r > 0.6).toBe(true);
   });
 
+  it("has no stand-in people, and plastic chairs set out for the gig", () => {
+    expect(PROPS.some((p) => p.what === "friend")).toBe(false);
+    expect(PROPS.filter((p) => p.what === "chair").length).toBeGreaterThanOrEqual(2);
+  });
+
   it("puts every prop on the roof, inside the parapet", () => {
     const { x0, x1, z0, z1 } = ROOMS.mosh;
     for (const p of PROPS) {
