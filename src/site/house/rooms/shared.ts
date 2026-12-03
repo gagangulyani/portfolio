@@ -79,7 +79,7 @@ export function addDoor(g: THREE.Group, x: number, z: number, side: "w" | "e" | 
   const dw = new THREE.Group();
   dw.userData.doorway = true;
   g.add(dw);
-  const leaf = doorLeaf(W, H, undefined, paint);
+  const leaf = doorLeaf(W, H, paint);
   const frame = M.walnut();
   // while the room behind is still loading, a brass line grows out from the middle of the light under the door
   // (House sets scale.x to the room's progress)

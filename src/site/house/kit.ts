@@ -356,12 +356,14 @@ export function floorMat(_w?: number, _d?: number) {
 }
 
 /** A hinged door leaf with a brass handle. Returns the pivot to rotate (0 = closed). */
-export function doorLeaf(width: number, height: number, color = "#2a1f18", paint?: string) {
+export function doorLeaf(width: number, height: number, paint?: string) {
   const pivot = new THREE.Group();
   const leaf = new THREE.Group();
-  // painted doors read as doors even in dim light; bare walnut is for the front door
-  const mat = paint ? M.std(paint, 0.55) : new THREE.MeshStandardMaterial({ map: walnutTexture(7), color, roughness: 0.6 });
-  const panel = paint ? M.std(new THREE.Color(paint).multiplyScalar(0.72).getStyle(), 0.6) : M.std("#1d1510", 0.7);
+  // painted doors read as doors even in dim light; bare walnut is for the front door. The walnut picture carries the
+  // wood's own dark colour, so it is not tinted (a tint on top of it made the door near-black); its raised panels are
+  // the same wood a shade darker.
+  const mat = paint ? M.std(paint, 0.55) : new THREE.MeshStandardMaterial({ map: walnutTexture(7), roughness: 0.6 });
+  const panel = paint ? M.std(new THREE.Color(paint).multiplyScalar(0.72).getStyle(), 0.6) : new THREE.MeshStandardMaterial({ map: walnutTexture(3), color: "#d6cabd", roughness: 0.65 });
   box(width - 0.02, height - 0.02, 0.045, mat, [width / 2, height / 2, 0], leaf);
   // panels, both faces
   [0.28, 0.72].forEach((fy) => {

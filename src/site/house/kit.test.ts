@@ -100,3 +100,29 @@ describe("plant", () => {
     expect(plant("aloe", 0.3).children[0].name).toBe("model:plant-aloe");
   });
 });
+
+describe("doorLeaf", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leaves bare walnut untinted, as on the furniture: the wood picture already carries its dark colour (tinting it again made the front door black)", async () => {
+    // a canvas whose 2d context takes any drawing call
+    const ctx: unknown = new Proxy({}, { get: (_t, k) => (k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const { doorLeaf } = await import("./kit");
+    const door = doorLeaf(1.3, 2.5);
+    const woods: THREE.MeshStandardMaterial[] = [];
+    door.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.map) woods.push(m);
+    });
+    expect(woods.length).toBeGreaterThan(0);
+    // the leaf itself untinted; the raised panels the same wood at most a shade darker
+    expect(woods.some((m) => m.color.getHexString() === "ffffff")).toBe(true);
+    woods.forEach((m) => expect(m.color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeGreaterThan(0.5));
+    // nothing on it but the brass handle is a flat colour (the old panels were a flat near-black)
+    door.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.color && !m.map) expect(m.metalness).toBeGreaterThan(0.5);
+    });
+  });
+});

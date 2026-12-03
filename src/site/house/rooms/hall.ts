@@ -125,7 +125,7 @@ export function buildHall(ctx: Ctx): Room {
   hot(ctx, lbl("Say hi", "Email, calls and DMs", [-1.95, 2.55, -4.93], 0), "Say hi", "Email, calls and DMs", { spot: "contact" });
 
   // front door, chandelier, console, plant, rug
-  const front = doorLeaf(1.3, 2.5, "#3b2a1f");
+  const front = doorLeaf(1.3, 2.5);
   front.position.set(-0.65, 0, 2.97);
   g.add(front);
   // the brass nameplate on the brick, above the east front window's chajja (the rest of the front is the facade)
