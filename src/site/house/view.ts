@@ -1,4 +1,5 @@
 import type { V3 } from "./kit";
+import type { RoomId } from "./rooms";
 
 // Camera rules: field of view per screen shape, stepping back on tall phones, and adaptive sharpness.
 
@@ -102,4 +103,19 @@ export function doorGoal(near: boolean, ready: boolean, a: number): 0 | 1 {
  */
 export function reducedJump<T extends readonly number[]>(target: T, ready: boolean, door: T | undefined): T {
   return ready || !door ? target : door;
+}
+
+/**
+ * The rooms to draw: the one you are in, the hall and the landing (always open to each other), the living room and
+ * workroom whenever you can see through the hall's arches into them (from its floor, or looking down from the
+ * landing), and any room whose door stands open.
+ */
+export function roomsShown(room: RoomId, onGround: boolean, open: RoomId[]): Set<RoomId> {
+  const show = new Set<RoomId>([room, "hall", "landing"]);
+  if (onGround || room === "landing") {
+    show.add("living");
+    show.add("work");
+  }
+  open.forEach((id) => show.add(id));
+  return show;
 }

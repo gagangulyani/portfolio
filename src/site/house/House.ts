@@ -8,7 +8,7 @@ import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
-import { Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
+import { roomsShown, Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
 import { Daylight, presetFor, type LightMode, type Preset } from "./daylight";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, type Side } from "./rooms/calm";
@@ -342,17 +342,11 @@ export class House {
   }
 
   private cull() {
-    const show = new Set<RoomId>([this.room, "hall", "landing"]);
-    // downstairs the living room and workroom open off the hall through arches (and show through the front
-    // windows from the porch), so they are always drawn there
-    if (this.pos.y - EYE < 1.6) {
-      show.add("living");
-      show.add("work");
-    }
-    this.rooms.forEach((r, i) => {
+    const open = this.rooms.filter((r, i) => {
       const d = r.door?.pivot && this.doors.find((x) => x.pivot === r.door!.pivot);
-      if (d && d.a > 0.01 && i > 0) show.add(r.id);
+      return d && d.a > 0.01 && i > 0;
     });
+    const show = roomsShown(this.room, this.pos.y - EYE < 1.6, open.map((r) => r.id));
     this.rooms.forEach((r) => (r.group.visible = show.has(r.id)));
     this.blinds.forEach((b, id) => (b.visible = !show.has(id)));
     // the sun's shadow map is drawn only when something changes: a hidden room casts nothing, so redraw it

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Sharpness, doorGoal, fitSize, fovFor, phoneSpot, photoFade, reducedJump, stopAt } from "./view";
+import { roomsShown, Sharpness, doorGoal, fitSize, fovFor, phoneSpot, photoFade, reducedJump, stopAt } from "./view";
 
 const hFov = (v: number, aspect: number) => (2 * Math.atan(Math.tan((v * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
@@ -164,5 +164,21 @@ describe("reducedJump", () => {
     expect(reducedJump(target, true, door)).toEqual(target);
     expect(reducedJump(target, false, door)).toEqual(door);
     expect(reducedJump(target, false, undefined)).toEqual(target); // no door: nothing to wait at
+  });
+});
+
+describe("roomsShown", () => {
+  const set = (...ids: string[]) => new Set(ids);
+  it("always draws the room you are in, the hall and the landing", () => {
+    expect(roomsShown("studio", false, [])).toEqual(set("studio", "hall", "landing"));
+  });
+  it("draws the living room and workroom from the ground floor (the arches)", () => {
+    expect(roomsShown("hall", true, [])).toEqual(set("hall", "landing", "living", "work"));
+  });
+  it("draws them from the landing too, which looks down into the hall and through those arches", () => {
+    expect(roomsShown("landing", false, [])).toEqual(set("landing", "hall", "living", "work"));
+  });
+  it("draws a room whose door stands open", () => {
+    expect(roomsShown("hall", true, ["contact"]).has("contact")).toBe(true);
   });
 });
