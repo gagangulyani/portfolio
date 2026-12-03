@@ -37,7 +37,7 @@ export default function HouseCanvas({ className, api, callbacks, start }: HouseP
       api.current = new House(host.current, {
         onHover: (...a) => cb.current.onHover(...a),
         onSpot: (s) => cb.current.onSpot(s),
-        onAction: (a, l, b) => cb.current.onAction(a, l, b),
+        onAction: (a, l, b, d) => cb.current.onAction(a, l, b, d),
         onTour: (on) => cb.current.onTour(on),
         onRoom: (r) => cb.current.onRoom(r),
         onLost: () => cb.current.onLost(),

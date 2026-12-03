@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REACH, RUN, hudShown, inReach, learn, mouseLook, padKey, showing, stickLook, START, verbFor } from "./controls";
+import { REACH, RUN, hudShown, inReach, learn, mouseLook, padKey, showing, stickLook, START, promptLabel, verbFor } from "./controls";
 
 describe("padKey", () => {
   it("names the key a hint-strip keycap stands for: WASD and Shift, any case", () => {
@@ -68,5 +68,16 @@ describe("the aim prompt", () => {
   it("only offers things within reach", () => {
     expect(inReach(REACH - 0.1)).toBe(true);
     expect(inReach(REACH + 0.1)).toBe(false);
+  });
+});
+
+describe("promptLabel", () => {
+  const pages = [{ path: "/community", title: "Community" }];
+  it("names the page E opens, not the frame you are looking at", () => {
+    expect(promptLabel({ page: "/community" }, "Meetups", pages)).toBe("Community");
+  });
+  it("keeps the thing's own name for anything else", () => {
+    expect(promptLabel({ spot: "studio" }, "Studio", pages)).toBe("Studio");
+    expect(promptLabel({ page: "/nowhere" }, "Somewhere", pages)).toBe("Somewhere");
   });
 });

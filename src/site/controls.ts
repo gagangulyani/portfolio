@@ -64,3 +64,8 @@ export function verbFor(a: Action): string {
   if ("beat" in a) return "Play";
   return "Read";
 }
+
+/** The prompt's name for the thing under the dot: the page E opens ("Open Community"), else the thing's own name. */
+export function promptLabel(a: Action, label: string, pages: { path: string; title: string }[]) {
+  return ("page" in a && pages.find((p) => p.path === a.page)?.title) || label;
+}

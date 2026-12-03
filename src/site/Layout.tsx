@@ -58,7 +58,9 @@ export function Layout() {
   return (
     <div className="site">
       <a className="skip" href="#content">Skip to content</a>
-      <header className={`masthead ${home ? "masthead-over" : ""}`}>
+      {/* the house is the whole screen, like a game: its own bar and the rooms map get you around, so no header */}
+      {!home && (
+      <header className="masthead">
         <Link to="/" className="mark" aria-label="Gagan Deep Singh, home">
           <span className="mark-disc" aria-hidden="true" />
           Gagan
@@ -74,6 +76,7 @@ export function Layout() {
           ))}
         </nav>
       </header>
+      )}
       <div id="content" key={pathname} className="page-fade">
         <Outlet />
       </div>

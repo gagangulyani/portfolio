@@ -32,7 +32,8 @@ const SPEED = 2.6;
 type Callbacks = {
   onHover: (h: { label: string; blurb: string } | null, x: number, y: number) => void;
   onSpot: (s: Spot | null) => void;
-  onAction: (a: Action, label: string, blurb: string) => void;
+  /** a thing was used; `direct` when by E, Enter, a click while the mouse is taken or a phone's prompt: go straight there */
+  onAction: (a: Action, label: string, blurb: string, direct: boolean) => void;
   onTour: (on: boolean) => void;
   onRoom: (id: RoomId) => void;
   /** The browser dropped the 3D context; the loop has stopped. */
@@ -40,7 +41,7 @@ type Callbacks = {
   /** a door is waiting for its room to load ("Opening the studio…"), or null when none is */
   onLoading?: (text: string | null) => void;
   /** what the dot in the middle is on, within reach: something to use ("Open", "Studio"), or null */
-  onAim?: (a: { verb: string; label: string } | null) => void;
+  onAim?: (a: { verb: string; label: string; action: Action } | null) => void;
   /** the mouse was taken (game-style look) or given back (Esc) */
   onLock?: (locked: boolean) => void;
 };
@@ -122,6 +123,8 @@ export class House {
   /** what the dot is on, checked ten times a second rather than every frame */
   private aim: Hot | null = null;
   private aimWait = 0;
+  /** the dot is the cursor (a computer's cursor hidden): it aims where the mouse is, not at the middle */
+  private aimPoint: { x: number; y: number } | null = null;
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
   /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
   /** reduced motion: a tour cut waiting at a loading room's door for the room */
@@ -663,7 +666,7 @@ export class House {
     const down = (e: PointerEvent) => {
       if (this.locked) {
         // the mouse is taken: a click uses what the dot is on, or walks to the floor under it
-        if (e.button === 0) this.clickAt(el.clientWidth / 2, el.clientHeight / 2);
+        if (e.button === 0) this.clickAt(el.clientWidth / 2, el.clientHeight / 2, true);
         return;
       }
       if (this.drag) return; // one finger looks; others (the stick) do their own thing
@@ -705,7 +708,7 @@ export class House {
       const rect = el.getBoundingClientRect();
       const opened = this.clickAt(e.clientX - rect.left, e.clientY - rect.top);
       // a computer's click also takes the mouse for game-style look, unless it opened something to read or click
-      if (e.pointerType === "mouse" && !opened && el.requestPointerLock) void Promise.resolve(el.requestPointerLock()).catch(() => {});
+      if (e.pointerType === "mouse" && !opened && !this.aimPoint && el.requestPointerLock) void Promise.resolve(el.requestPointerLock()).catch(() => {});
     };
     const lockChange = () => {
       this.locked = document.pointerLockElement === el;
@@ -898,6 +901,18 @@ export class House {
     this.stick = { x, y };
   }
 
+  /**
+   * The dot is the cursor: aim where the mouse is (canvas pixels), or null to aim at the middle again. While it is,
+   * a click never takes the mouse, and the dot's prompt stands in for the hover label.
+   */
+  aimAt(p: { x: number; y: number } | null) {
+    if (p && !this.aimPoint) {
+      this.hovered = null;
+      this.cb.onHover(null, 0, 0);
+    }
+    this.aimPoint = p;
+  }
+
   /** Touch look stick, each axis -1..1 (y down). */
   setLook(x: number, y: number) {
     if ((x || y) && !this.look.x && !this.look.y) this.userTookOver();
@@ -931,7 +946,7 @@ export class House {
   }
 
   /** Use a thing: go to its spot, or open what it shows. True if that put up something to read or click. */
-  private use(h: Hot) {
+  private use(h: Hot, direct = false) {
     this.cb.onHover(null, 0, 0);
     if ("spot" in h.action) {
       this.stopTour();
@@ -939,7 +954,7 @@ export class House {
       return false;
     }
     if ("note" in h.action) h.action.tap?.();
-    this.cb.onAction(h.action, h.label, h.blurb);
+    this.cb.onAction(h.action, h.label, h.blurb, direct);
     if ("beat" in h.action) return false; // the record player just plays
     // its card has buttons: give the mouse back to press them
     if (this.locked) document.exitPointerLock();
@@ -949,16 +964,16 @@ export class House {
   /** E, Enter, or a phone's prompt button: use what the dot in the middle is on. False if it is on nothing. */
   interact() {
     if (!this.aim) return false;
-    this.use(this.aim);
+    this.use(this.aim, true);
     return true;
   }
 
   /** A click or tap at (x, y) on the canvas. True if it opened something to read or click. */
-  private clickAt(x: number, y: number) {
+  private clickAt(x: number, y: number, direct = false) {
     const hit = this.pick(x, y);
     if (!hit) return false;
     const h = this.hotOf(hit.object);
-    if (h) return this.use(h);
+    if (h) return this.use(h, direct);
     // walk to a spot on the floor
     if (!hit.face) return false;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
@@ -1062,18 +1077,21 @@ export class House {
     // what the dot in the middle is on, within reach
     this.aimWait -= dt;
     if (this.aimWait <= 0 && this.cb.onAim) {
-      this.aimWait = 0.1;
+      // the dot as the cursor moves with the hand, so it is checked more often
+      this.aimWait = this.aimPoint ? 0.05 : 0.1;
       const el = this.renderer.domElement;
-      const hit = this.pick(el.clientWidth / 2, el.clientHeight / 2);
-      const h = hit && inReach(hit.distance) ? this.hotOf(hit.object) : null;
+      const at = this.aimPoint ?? { x: el.clientWidth / 2, y: el.clientHeight / 2 };
+      const hit = this.pick(at.x, at.y);
+      // a cursor offers anything it can click; the dot in the middle only what is within reach, as in a game
+      const h = hit && (this.aimPoint || inReach(hit.distance)) ? this.hotOf(hit.object) : null;
       if (h !== this.aim) {
         this.aim = h;
-        this.cb.onAim(h ? { verb: verbFor(h.action), label: h.label } : null);
+        this.cb.onAim(h ? { verb: verbFor(h.action), label: h.label, action: h.action } : null);
       }
     }
 
     // hover
-    if (this.hoverAt && !this.drag) {
+    if (this.hoverAt && !this.drag && !this.aimPoint) {
       const hit = this.pick(this.hoverAt.x, this.hoverAt.y);
       const h = hit ? this.hotOf(hit.object) : null;
       if (h !== this.hovered) {
