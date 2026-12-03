@@ -16,6 +16,7 @@ import { buildCalm, type Side } from "./rooms/calm";
 import { buildStorm } from "./rooms/storm";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
+import { stickLook } from "../controls";
 
 /** Seen from the porch, the hall or a window you can stand at: loaded before the house shows. */
 const ALWAYS = ["outside", "skin", "hall", "landing", "living", "work"];
@@ -108,6 +109,8 @@ export class House {
   private keys = new Set<string>();
   /** On-screen stick for touch: x steps sideways, y walks (-1 forward). Looking is a drag on the house. */
   private stick = { x: 0, y: 0 };
+  /** On-screen look stick for touch, each axis -1..1 (y down): turns the view at a steady rate while held. */
+  private look = { x: 0, y: 0 };
   private doors: { pivot: THREE.Object3D; open: number; a: number; at: THREE.Vector3[]; room: RoomId; name: string }[] = [];
   /** rooms you may enter: everything not behind a door, plus gated rooms once loaded and compiled */
   /** reduced motion: a tour cut waiting at a loading room's door for the room */
@@ -568,7 +571,7 @@ export class House {
 
   /** Walking, turning or looking around: the picture is changing, so this is no time to resize it. */
   private moving() {
-    return this.path.length > 0 || this.keys.size > 0 || !!this.drag || this.stick.x !== 0 || this.stick.y !== 0 || !!this.turnGoal;
+    return this.path.length > 0 || this.keys.size > 0 || !!this.drag || this.stick.x !== 0 || this.stick.y !== 0 || this.look.x !== 0 || this.look.y !== 0 || !!this.turnGoal;
   }
 
   private walk(dt: number) {
@@ -625,6 +628,11 @@ export class House {
         // slide along walls
         if (!tryMove(nx, nz) && !tryMove(nx, this.pos.z)) tryMove(this.pos.x, nz);
       }
+    }
+    if (this.look.x || this.look.y) {
+      const t = stickLook(this.look.x, this.look.y, dt);
+      this.yaw += t.yaw;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + t.pitch, -0.9, 0.9);
     }
     if (this.turnGoal) {
       const k = Math.min(1, dt * 3.5);
@@ -835,6 +843,20 @@ export class House {
       this.path = [];
     }
     this.stick = { x, y };
+  }
+
+  /** Touch look stick, each axis -1..1 (y down). */
+  setLook(x: number, y: number) {
+    if ((x || y) && !this.look.x && !this.look.y) this.userTookOver();
+    this.look = { x, y };
+  }
+
+  /** An on-screen keycap held or let go: the same as the key on a keyboard. */
+  press(key: string, down: boolean) {
+    if (!down) return void this.keys.delete(key);
+    if (!this.keys.size) this.userTookOver();
+    this.path = [];
+    this.keys.add(key);
   }
 
   private userTookOver() {

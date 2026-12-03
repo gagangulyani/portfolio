@@ -184,22 +184,26 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   .house-bar .btn { padding: 0 .7rem; }
   .house-bar .btn-icon, .house-bar .btn-beat { width: 2.4rem; }
 }
-.house-stick { display: none; }
-/* touch screens: a stick on the left to walk (up to go, sideways to step aside); drag anywhere else to look */
-@media (hover: none) and (pointer: coarse) {
-  .house-stick {
-    display: block; position: absolute; z-index: 3; left: calc(1.25rem + env(safe-area-inset-left)); bottom: calc(5.25rem + env(safe-area-inset-bottom));
-    width: 6.5rem; height: 6.5rem; border-radius: 50%; touch-action: none;
-    background: rgba(20,18,16,.55); border: 1px solid rgba(239,232,218,.3);
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  }
-  .house-stick span {
-    position: absolute; left: 50%; top: 50%; width: 2.8rem; height: 2.8rem; margin: -1.4rem 0 0 -1.4rem;
-    border-radius: 50%; background: var(--paper); opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.4); pointer-events: none;
-  }
+/* touch screens, game style: look stick bottom-left, move stick bottom-right, above the bar */
+.house-stick {
+  position: absolute; z-index: 3; bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  width: 6.5rem; height: 6.5rem; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(circle, rgba(20,18,16,.35), rgba(20,18,16,.6)); border: 1px solid rgba(239,232,218,.3);
+  box-shadow: inset 0 0 0 10px rgba(239,232,218,.04);
 }
-/* wider touch screens: stick bottom-right */
-@media (hover: none) and (pointer: coarse) and (min-width: 760px) { .house-stick { right: 2rem; bottom: 1.5rem; } }
+.house-stick-look { left: calc(1.25rem + env(safe-area-inset-left)); }
+.house-stick-move { right: calc(1.25rem + env(safe-area-inset-right)); }
+.house-stick span {
+  position: absolute; left: 50%; top: 50%; width: 2.8rem; height: 2.8rem; margin: -1.4rem 0 0 -1.4rem;
+  border-radius: 50%; background: var(--paper); opacity: .85; box-shadow: 0 4px 14px rgba(0,0,0,.4); pointer-events: none; will-change: transform;
+}
+.house-stick-look span { background: var(--brass-2); }
+.stick-label {
+  position: absolute; left: 50%; top: calc(100% + .35rem); transform: translateX(-50%); pointer-events: none;
+  font: 600 .68rem/1 'Geist Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; font-style: normal; color: var(--paper-dim);
+}
+/* tablets: the bar sits bottom-left, so the sticks go to the screen's lower corners beside it */
+@media (min-width: 760px) { .house-stick { bottom: calc(5rem + env(safe-area-inset-bottom)); } }
 
 .house-map {
   position: absolute; z-index: 4; left: 1rem; right: 1rem; bottom: 4.6rem;
@@ -378,84 +382,38 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .footer-base { max-width: 72rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; color: var(--paper-dim); font-size: .9rem; }
 @media (min-width: 760px) { .footer-base { padding: 1rem 2.5rem 2rem; } }
 
-/* ---- the controls guide. A computer: a legend card where the hint was, keycaps lit while held ---- */
-.controls-legend {
-  position: absolute; z-index: 2; left: 50%; top: calc(5.25rem + env(safe-area-inset-top)); transform: translateX(-50%);
-  display: flex; align-items: center; gap: 1.6rem; padding: .85rem 2.6rem .85rem 1.25rem; border-radius: 16px;
-  background: rgba(20,18,16,.82); border: 1px solid var(--line); color: var(--paper);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,.35);
+/* ---- a computer's controls, game style: WASD bottom-left over the bar, the arrows bottom-right ---- */
+.hud {
+  position: absolute; z-index: 2; bottom: calc(5.5rem + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: .8rem;
+  padding: .7rem .85rem; border-radius: 14px; background: rgba(20,18,16,.55); border: 1px solid rgba(239,232,218,.14);
+  user-select: none; -webkit-user-select: none;
 }
-.controls-legend .ctl { display: flex; align-items: center; gap: .7rem; }
-.controls-legend .ctl + .ctl { padding-left: 1.6rem; border-left: 1px solid var(--line); }
-.controls-legend p { margin: 0; display: grid; line-height: 1.25; }
-.controls-legend p strong { font-size: .9rem; font-weight: 600; color: var(--paper); }
-.controls-legend p span { font-size: .78rem; color: var(--paper-dim); max-width: 10.5rem; }
-.caps { display: grid; grid-template-columns: repeat(3, 1.7rem); gap: .2rem; }
+.hud-left { left: calc(2rem + env(safe-area-inset-left)); }
+.hud-right { right: calc(2rem + env(safe-area-inset-right)); bottom: calc(1.5rem + env(safe-area-inset-bottom)); text-align: right; }
+/* the room card moves up out of the controls' way */
+@media (min-width: 760px) { .house.hud-on:not(.is-touch) .house-card { bottom: 8.5rem; } }
+@media (max-width: 759px) {
+  .hud-right { bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+  .house.hud-on:not(.is-touch) .house-card { bottom: 11.5rem; }
+}
+.house.hud-on.is-touch .house-card { bottom: calc(13.75rem + env(safe-area-inset-bottom)); }
+.hud-label { margin: 0; display: grid; line-height: 1.3; }
+.hud-label strong { font-size: .85rem; font-weight: 600; color: var(--paper); }
+.hud-label span { font-size: .74rem; color: var(--paper-dim); }
+.caps { display: grid; grid-template-columns: repeat(3, 2.1rem); gap: .25rem; }
 .cap {
-  display: grid; place-items: center; height: 1.7rem; border-radius: 6px; font: 600 .72rem/1 'Geist Mono', ui-monospace, monospace;
-  color: var(--paper); background: linear-gradient(#3a332b, #2a241f); border: 1px solid rgba(239,232,218,.22);
-  box-shadow: 0 2px 0 rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
-  transition: transform .08s ease, background .08s ease, color .08s ease, box-shadow .08s ease;
+  display: grid; place-items: center; height: 2.1rem; padding: 0; border-radius: 7px; cursor: pointer; touch-action: none;
+  font: 600 .78rem/1 'Geist Mono', ui-monospace, monospace; color: var(--paper);
+  background: linear-gradient(#3a332b, #2a241f); border: 1px solid rgba(239,232,218,.22);
+  box-shadow: 0 3px 0 rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  transition: transform .06s ease, background .06s ease, color .06s ease, box-shadow .06s ease;
 }
-.cap[data-on] { transform: translateY(2px); background: var(--brass); color: #1a1612; box-shadow: 0 0 0 rgba(0,0,0,0), 0 0 14px rgba(201,164,92,.55); }
-.mouse-drag, .mouse-click { position: relative; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; color: var(--brass-2); }
-/* little arrows either side of the mouse: drag left and right */
-.mouse-drag::before, .mouse-drag::after { content: ""; position: absolute; top: 50%; width: .4rem; height: .4rem; margin-top: -.2rem; border: solid var(--paper-dim); border-width: 0 0 1.5px 1.5px; }
-.mouse-drag::before { left: -.15rem; transform: rotate(45deg); }
-.mouse-drag::after { right: -.15rem; transform: rotate(-135deg); }
-.controls-close {
-  position: absolute; top: .45rem; right: .45rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem;
-  border: 0; border-radius: 50%; background: transparent; color: var(--paper-dim); cursor: pointer;
-}
-.controls-close:hover, .controls-close:focus-visible { background: rgba(239,232,218,.1); color: var(--paper); }
-@media (prefers-reduced-motion: no-preference) {
-  .controls-legend { animation: legend-in .35s ease both; }
-  .mouse-drag svg { animation: nudge 2.4s ease-in-out infinite; }
-  .mouse-click svg { animation: press 2.4s ease-in-out infinite; }
-}
-@keyframes legend-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
-@keyframes nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-@keyframes press { 0%, 60%, 100% { transform: scale(1); } 70% { transform: scale(.86); } }
-/* too narrow for one row: stack the three */
-@media (max-width: 899px) { .controls-legend { flex-direction: column; align-items: flex-start; gap: .7rem; } .controls-legend .ctl + .ctl { padding-left: 0; border-left: 0; } }
+.cap:hover { border-color: rgba(239,232,218,.4); }
+.cap[data-on] { transform: translateY(3px); background: var(--brass); color: #1a1612; box-shadow: 0 0 0 rgba(0,0,0,0), 0 0 14px rgba(201,164,92,.55); }
+/* the bar is a single row from 760px; below that a computer window is narrow: keep only the keys */
+@media (max-width: 899px) { .hud .hud-label span { display: none; } }
 
-/* ---- a phone: coach marks on the real controls (the stick; a finger showing drag-to-look and tap) ---- */
-.coach-stick, .coach-look { display: none; }
-@media (hover: none) and (pointer: coarse) {
-  .coach-stick {
-    display: block; position: absolute; z-index: 4; pointer-events: none;
-    left: calc(1.25rem + env(safe-area-inset-left)); bottom: calc(5.25rem + env(safe-area-inset-bottom)); width: 6.5rem; height: 6.5rem;
-  }
-  .coach-ring { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--brass); box-shadow: 0 0 18px rgba(201,164,92,.45); }
-  .coach-look {
-    display: block; position: absolute; z-index: 2; pointer-events: none; left: 50%; top: 42%; width: 9rem; height: 4rem; margin-left: -4.5rem;
-  }
-  .coach-track { position: absolute; left: .75rem; right: .75rem; top: 1.25rem; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(239,232,218,.5), transparent); }
-  .coach-finger {
-    position: absolute; left: 50%; top: .5rem; width: 1.6rem; height: 1.6rem; margin-left: -.8rem; border-radius: 50%;
-    background: rgba(239,232,218,.85); box-shadow: 0 0 0 6px rgba(239,232,218,.18), 0 4px 12px rgba(0,0,0,.35);
-  }
-  .coach-label {
-    position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .3rem .65rem; border-radius: 999px;
-    font-size: .8rem; font-weight: 600; background: rgba(20,18,16,.82); color: var(--paper); border: 1px solid var(--line);
-  }
-  .coach-stick .coach-label { bottom: calc(100% + .7rem); }
-  .coach-look .coach-label { top: 2.9rem; }
-}
-@media (hover: none) and (pointer: coarse) and (min-width: 760px) { .coach-stick { left: auto; right: 2rem; bottom: 1.5rem; } }
-@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
-  .coach-ring { animation: ring 1.8s ease-out infinite; }
-  /* drag left, drag right, back to the middle, then a tap */
-  .coach-finger { animation: finger 3.6s ease-in-out infinite; }
-}
+/* ---- a phone's first visit: a ring on each stick until it is used ---- */
+.coach-ring { position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--brass); box-shadow: 0 0 18px rgba(201,164,92,.45); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .coach-ring { animation: ring 1.8s ease-out infinite; } }
 @keyframes ring { 0% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1.18); opacity: 0; } }
-@keyframes finger {
-  0%, 8% { transform: translateX(0) scale(1); opacity: 0; }
-  14% { opacity: 1; }
-  32% { transform: translateX(-3rem) scale(1); }
-  56% { transform: translateX(3rem) scale(1); }
-  72% { transform: translateX(0) scale(1); }
-  80% { transform: translateX(0) scale(.7); box-shadow: 0 0 0 14px rgba(239,232,218,.08); }
-  88% { transform: translateX(0) scale(1); opacity: 1; }
-  100% { transform: translateX(0) scale(1); opacity: 0; }
-}
