@@ -564,6 +564,11 @@ export class House {
     this.dwell = DWELL;
   }
 
+  /** Walking, turning or looking around: the picture is changing, so this is no time to resize it. */
+  private moving() {
+    return this.path.length > 0 || this.keys.size > 0 || !!this.drag || this.stick.x !== 0 || this.stick.y !== 0 || !!this.turnGoal;
+  }
+
   private walk(dt: number) {
     if (this.cutTo) {
       if (!this.canEnter(this.cutTo.x, this.cutTo.y, this.cutTo.z)) return;
@@ -907,7 +912,7 @@ export class House {
       this.clock.getDelta();
       const loop = () => {
         const raw = this.clock.getDelta();
-        const ratio = this.sharp.sample(raw * 1000, performance.now());
+        const ratio = this.sharp.sample(raw * 1000, performance.now(), this.moving());
         if (ratio !== null) {
           this.renderer.setPixelRatio(ratio);
           this.resize();

@@ -68,6 +68,39 @@ describe("Sharpness", () => {
     expect(seen).toContain(1);
     expect(Math.min(...seen)).toBeGreaterThanOrEqual(1);
   });
+  it("holds its sharpness while you move, and changes it once you stop (a resize mid-walk is a visible jump)", () => {
+    const s = new Sharpness(3);
+    let t = 0;
+    const moving: number[] = [];
+    for (let k = 0; k < 4; k++, t += 2100) for (let i = 0; i < 60; i++) {
+      const r = s.sample(25, t + i * 35, true);
+      if (r !== null) moving.push(r);
+    }
+    expect(moving).toEqual([]);
+    expect(s.sample(25, t + 100, false)).toBe(1.25);
+  });
+  it("is not lowered by a few long frames (a model loading), only by frames that are slow throughout", () => {
+    const s = new Sharpness(3);
+    const frames = Array.from({ length: 60 }, (_, i) => (i % 10 === 0 ? 400 : 10));
+    const seen: number[] = [];
+    let t = 0;
+    for (let k = 0; k < 4; k++) frames.forEach((ms) => {
+      t += 35;
+      const r = s.sample(ms, t);
+      if (r !== null) seen.push(r);
+    });
+    expect(seen.every((r) => r >= 1.5)).toBe(true);
+  });
+  it("once it has had to come down, never climbs back (no going back and forth)", () => {
+    const s = new Sharpness(3);
+    let t = 0;
+    feed(s, 25, t);
+    t += 2100;
+    expect(feed(s, 25, t)).toEqual([1.25]);
+    const up: number[] = [];
+    for (let k = 0; k < 6; k++) up.push(...feed(s, 8, (t += 2100)));
+    expect(up).toEqual([]);
+  });
   it("dpr 1 stays at 1", () => {
     const s = new Sharpness(1);
     expect(s.ratio).toBe(1);

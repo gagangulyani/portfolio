@@ -28,12 +28,17 @@ export function phoneSpot(pos: V3, yaw: number, aspect: number, walk: (x: number
   return pos;
 }
 
-/** Pixel ratio that follows frame time: up when frames are fast, down when slow. */
+/**
+ * Pixel ratio that follows frame time: up when frames are fast, down when slow. It goes by the typical (median)
+ * frame, so a few long ones while a model loads don't count; it changes only while you stand still, since a resize
+ * is a visible jump and a stall; and once it has had to come down it stays down, so it never goes back and forth.
+ */
 export class Sharpness {
   ratio: number;
   private max: number;
   private samples: number[] = [];
   private last = -Infinity;
+  private cameDown = false;
 
   constructor(dpr: number) {
     this.max = Math.max(1, Math.min(dpr, 2));
@@ -41,17 +46,18 @@ export class Sharpness {
   }
 
   /** Feed one frame; returns the new ratio when it changes, else null. */
-  sample(frameMs: number, nowMs: number): number | null {
+  sample(frameMs: number, nowMs: number, moving = false): number | null {
     this.samples.push(frameMs);
     if (this.samples.length > 60) this.samples.shift();
     if (this.samples.length < 60) return null;
     if (this.last === -Infinity) this.last = nowMs;
     if (nowMs - this.last < 2000) return null;
-    const avg = this.samples.reduce((a, b) => a + b, 0) / 60;
+    const typical = [...this.samples].sort((a, b) => a - b)[30];
     let next = this.ratio;
-    if (avg < 12) next = Math.min(this.max, this.ratio + 0.25);
-    else if (avg > 20) next = Math.max(1, this.ratio - 0.25);
-    if (next === this.ratio) return null;
+    if (typical < 12 && !this.cameDown) next = Math.min(this.max, this.ratio + 0.25);
+    else if (typical > 20) next = Math.max(1, this.ratio - 0.25);
+    if (next === this.ratio || moving) return null;
+    this.cameDown ||= next < this.ratio;
     this.ratio = next;
     this.last = nowMs;
     this.samples = [];
