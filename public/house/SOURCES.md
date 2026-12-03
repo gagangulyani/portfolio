@@ -24,12 +24,8 @@ All from [Poly Haven](https://polyhaven.com), licensed [CC0 1.0](https://creativ
 | plant-urn | [potted_plant_01](https://polyhaven.com/a/potted_plant_01) | CC0 1.0 |
 | plant-leafy | [potted_plant_02](https://polyhaven.com/a/potted_plant_02) | CC0 1.0 |
 | plant-aloe | [potted_plant_04](https://polyhaven.com/a/potted_plant_04) | CC0 1.0 |
-| calathea | [calathea_orbifolia_01](https://polyhaven.com/a/calathea_orbifolia_01) | CC0 1.0 |
-| anthurium | [anthurium_botany_01](https://polyhaven.com/a/anthurium_botany_01) | CC0 1.0 |
-| fern | [fern_02](https://polyhaven.com/a/fern_02) | CC0 1.0 |
-| pachira | [pachira_aquatica_01](https://polyhaven.com/a/pachira_aquatica_01) | CC0 1.0 |
 | clay-pot | [planter_pot_clay](https://polyhaven.com/a/planter_pot_clay) | CC0 1.0 |
-| shrub | [shrub_04](https://polyhaven.com/a/shrub_04) | CC0 1.0 |
+| hedge (foliage tile baked from it) | [shrub_04](https://polyhaven.com/a/shrub_04) | CC0 1.0 |
 | periwinkle | [periwinkle_plant](https://polyhaven.com/a/periwinkle_plant) | CC0 1.0 |
 | gazania | [flower_gazania](https://polyhaven.com/a/flower_gazania) | CC0 1.0 |
 | jacaranda | [jacaranda_tree](https://polyhaven.com/a/jacaranda_tree) | CC0 1.0 |
@@ -39,13 +35,7 @@ All from [Poly Haven](https://polyhaven.com), licensed [CC0 1.0](https://creativ
 | armchair | [modern_arm_chair_01](https://polyhaven.com/a/modern_arm_chair_01) | CC0 1.0 |
 | lounge-chair | [mid_century_lounge_chair](https://polyhaven.com/a/mid_century_lounge_chair) | CC0 1.0 |
 | coffee-table | [coffee_table_round_01](https://polyhaven.com/a/coffee_table_round_01) | CC0 1.0 |
-| side-table | [side_table_01](https://polyhaven.com/a/side_table_01) | CC0 1.0 |
 | monobloc | [plastic_monobloc_chair_01](https://polyhaven.com/a/plastic_monobloc_chair_01) | CC0 1.0 |
-| stool | [painted_wooden_stool](https://polyhaven.com/a/painted_wooden_stool) | CC0 1.0 |
-| brass-vase | [brass_vase_01](https://polyhaven.com/a/brass_vase_01) | CC0 1.0 |
-| copper-vase | [brass_vase_03](https://polyhaven.com/a/brass_vase_03) | CC0 1.0 |
-| brass-pot | [brass_pot_01](https://polyhaven.com/a/brass_pot_01) | CC0 1.0 |
 | lantern | [brass_diya_lantern](https://polyhaven.com/a/brass_diya_lantern) | CC0 1.0 |
 | ceramic-vase | [ceramic_vase_01](https://polyhaven.com/a/ceramic_vase_01) | CC0 1.0 |
-| desk-lamp | [desk_lamp_arm_01](https://polyhaven.com/a/desk_lamp_arm_01) | CC0 1.0 |
 | bowl | [wooden_bowl_01](https://polyhaven.com/a/wooden_bowl_01) | CC0 1.0 |

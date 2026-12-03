@@ -182,7 +182,9 @@ export function buildLiving(ctx: Ctx): Room {
     r.rotation.x = 0.14;
   }
   // a small cream vase: the third thing on the credenza
-  cyl(0.05, 0.07, 0.24, M.std(CREAM, 0.6), [-5.85, 0.84, -4.75], g, 20);
+  const vase = model("ceramic-vase", { height: 0.26 });
+  vase.position.set(-5.85, 0.72, -4.75);
+  g.add(vase);
   const woofers: THREE.Object3D[] = [];
   [-7.1, -4.4].forEach((x) => {
     const sp = makeSpeaker();
@@ -291,10 +293,8 @@ export function buildLiving(ctx: Ctx): Room {
   book.position.set(-6.0, 0.43, -3.4);
   book.rotation.y = 0.35;
   g.add(book);
-  const bowlMat = M.brass();
-  bowlMat.side = THREE.DoubleSide;
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), bowlMat);
-  bowl.position.set(-6.15, 0.49, -3.22);
+  const bowl = model("bowl", { height: 0.06 });
+  bowl.position.set(-6.15, 0.4, -3.22);
   g.add(bowl);
 
   // a mid-century lounge chair, and a deep armchair (Poly Haven mid_century_lounge_chair, modern_arm_chair_01)

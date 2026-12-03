@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { surface } from "../assets";
+import { model, surface } from "../assets";
 import { gigs, photos } from "../../content";
 import { palette } from "../../three/textures";
 import { M, box, canvasTex, contactShadow, cyl, doorLeaf, framed, plant, plaque, rbox, shell, sign, table, windowUnit, type Lazy, type V3 } from "../kit";
@@ -159,12 +159,8 @@ export function buildHall(ctx: Ctx): Room {
   cp.position.set(0.44, top, -0.02);
   console_.add(cp);
   // a ceramic bowl, and the keys dropped beside it instead of in it
-  const bowl = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: "#c9b79a", roughness: 0.5, side: THREE.DoubleSide }),
-  );
-  bowl.scale.set(1, 0.6, 1);
-  bowl.position.set(0.14, top + 0.066, 0.02);
+  const bowl = model("bowl", { height: 0.07 });
+  bowl.position.set(0.14, top, 0.02);
   console_.add(bowl);
   const keys = new THREE.Group();
   const kring = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.003, 6, 16), M.brass());

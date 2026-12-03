@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { outerFaces } from "./rooms/facade";
 
@@ -44,5 +45,18 @@ describe("outerFaces", () => {
     expect(kinds("studio")).toEqual(["window n"]);
     expect(kinds("contact")).toEqual(["glass e", "glass n", "glass w"]);
     expect(kinds("mosh")).toEqual([]);
+  });
+});
+
+describe("blinds", () => {
+  it("draws each gated room's curtained windows in at most three draw calls (glass, bars, sheer)", async () => {
+    const { buildBlinds } = await import("./rooms/facade");
+    const mat = () => new THREE.MeshBasicMaterial();
+    const blinds = buildBlinds(["studio", "contact"], { pane: mat(), bar: mat(), sheer: mat() });
+    for (const id of ["studio", "contact"] as const) {
+      let meshes = 0;
+      blinds.get(id)!.traverse((o) => (o as THREE.Mesh).isMesh && meshes++);
+      expect(meshes, id).toBeLessThanOrEqual(3);
+    }
   });
 });

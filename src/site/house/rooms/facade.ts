@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { model, surface, uvMetres } from "../assets";
 import type { Preset } from "../daylight";
 import { M, box, canvasTex, cyl, type V3 } from "../kit";
@@ -230,6 +231,44 @@ function bougainvillea(vines: { path: V3[]; count: number }[], seed: number, par
 }
 
 /**
+ * Glass, frame bars and a drawn sheer for every outside window of the `gated` rooms: one group per room, its pieces
+ * merged into one mesh per material (three draw calls a room), to show while that room itself is not drawn.
+ */
+export function buildBlinds(gated: RoomId[], mat: { pane: THREE.Material; bar: THREE.Material; sheer: THREE.Material }) {
+  const parts = new Map<RoomId, THREE.Group>();
+  outerFaces().forEach((f) => {
+    const { slab } = frame(f);
+    f.openings
+      .filter((o) => gated.includes(o.room) && o.kind !== "door" && o.kind !== "arch")
+      .forEach((o) => {
+        if (!parts.has(o.room)) parts.set(o.room, new THREE.Group());
+        const b = parts.get(o.room)!;
+        const a0 = o.at - o.width / 2, a1 = o.at + o.width / 2;
+        slab(mat.pane, a0, a1, o.bottom, o.bottom + o.height, 0.008, -0.03, b);
+        // frame bars at the ends and at least every 1.25 m, as the room's own glazing has
+        const bays = Math.max(1, Math.ceil(o.width / 1.25));
+        for (let k = 0; k <= bays; k++) {
+          const x = a0 + (o.width * k) / bays;
+          slab(mat.bar, x - 0.025, x + 0.025, o.bottom, o.bottom + o.height, 0.06, -0.05, b);
+        }
+        // the sheer hangs a hand's width inside, a little short of the sill
+        slab(mat.sheer, a0, a1, o.bottom + 0.02, o.bottom + o.height, 0.01, -0.14, b);
+      });
+  });
+  const blinds = new Map<RoomId, THREE.Group>();
+  parts.forEach((b, id) => {
+    const out = new THREE.Group();
+    out.name = `blind:${id}`;
+    [mat.pane, mat.bar, mat.sheer].forEach((m) => {
+      const geos = (b.children as THREE.Mesh[]).filter((c) => c.material === m).map((c) => (c.updateMatrix(), c.geometry.clone().applyMatrix4(c.matrix)));
+      if (geos.length) out.add(new THREE.Mesh(mergeGeometries(geos), m));
+    });
+    blinds.set(id, out);
+  });
+  return blinds;
+}
+
+/**
  * The skin of the house. `gated` rooms load only when you go to their door; until then their room is not drawn,
  * so each of their outside openings gets its own glass with a drawn sheer behind it (`blinds`, one group per room,
  * shown while that room is hidden): by day the glass catches the light over a pale curtain, at night the curtain
@@ -244,7 +283,6 @@ export function buildFacade(gated: RoomId[] = []) {
   const roofMat = surface("concrete", { color: "#b9b2a8", tile: 3 });
   const glow = new THREE.MeshBasicMaterial({ color: "#ffb860", toneMapped: false });
 
-  const blinds = new Map<RoomId, THREE.Group>();
   const pane = new THREE.MeshPhysicalMaterial({ color: "#c9d6dc", roughness: 0.06, metalness: 0, transparent: true, opacity: 0.32, envMapIntensity: 2.5 });
   // pleats: soft light and shade across, 9 folds to the metre (the slab's UVs are in metres), a little uneven
   const pleats = canvasTex(256, 8, (x) => {
@@ -258,24 +296,9 @@ export function buildFacade(gated: RoomId[] = []) {
   pleats.wrapS = pleats.wrapT = THREE.RepeatWrapping;
   const sheer = new THREE.MeshStandardMaterial({ color: "#efe6d6", map: pleats, emissiveMap: pleats, roughness: 1, emissive: "#000000" });
   const mullion = M.std("#16191c", 0.5, 0.3);
+  const blinds = buildBlinds(gated, { pane, bar: mullion, sheer });
   outerFaces().forEach((f) => {
     const { slab } = frame(f);
-    f.openings
-      .filter((o) => gated.includes(o.room) && o.kind !== "door" && o.kind !== "arch")
-      .forEach((o) => {
-        if (!blinds.has(o.room)) blinds.set(o.room, Object.assign(new THREE.Group(), { name: `blind:${o.room}` }));
-        const b = blinds.get(o.room)!;
-        const a0 = o.at - o.width / 2, a1 = o.at + o.width / 2;
-        slab(pane, a0, a1, o.bottom, o.bottom + o.height, 0.008, -0.03, b);
-        // frame bars at the ends and at least every 1.25 m, as the room's own glazing has
-        const bays = Math.max(1, Math.ceil(o.width / 1.25));
-        for (let k = 0; k <= bays; k++) {
-          const x = a0 + (o.width * k) / bays;
-          slab(mullion, x - 0.025, x + 0.025, o.bottom, o.bottom + o.height, 0.06, -0.05, b);
-        }
-        // the sheer hangs a hand's width inside, in soft folds read from the light, a little short of the sill
-        slab(sheer, a0, a1, o.bottom + 0.02, o.bottom + o.height, 0.01, -0.14, b);
-      });
     const hall = f.room === "hall";
     // the wall: brick on the hall, plaster on the wings, a sandstone plinth below
     cutAround(f.from, f.to, Math.max(f.y0, PLINTH), f.y1, f.openings).forEach(([a, b, y0, y1]) => slab(hall ? brick : plaster, a, b, y0, y1, SKIN, 0.004, g));
