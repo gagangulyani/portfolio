@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { model, surface, uvMetres } from "../assets";
 import { sign } from "../kit";
-import { BACK_GATE, COLUMNS, LEDGE_Y, PLOT, RIVER, STOA, TRAIL, trailHeight } from "../outdoor";
+import { BACK_GATE, COLUMNS, LANDING, LEDGE_Y, PLOT, RIVER, STOA, TRAIL, onLanding, trailHeight } from "../outdoor";
 import { STOA_BAYS, STOA_PLAQUE } from "../../stoic";
 import type { Preset } from "../daylight";
 import { Glow } from "./grounds";
@@ -142,8 +142,11 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
   const wallStone = surface("sandstone", { color: "#8e877c", tile: 0.7 });
 
   // ---------- the trail ----------
-  const treads: THREE.Matrix4[] = [], walls: THREE.Matrix4[] = [];
+  // solid stone steps cut into the slope (deep enough that no underside shows from below), a smooth parapet on the
+  // drop side of each flight, and a flat landing at each turn with the parapet carried round it
+  const treads: THREE.Matrix4[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const along = new THREE.Vector3(0, 0, 1), tilt = new THREE.Quaternion();
   for (let i = 1; i < TRAIL.length; i++) {
     const a = TRAIL[i - 1], b = TRAIL[i];
     const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
@@ -152,20 +155,37 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
     let nx = -dz / len, nz = dx / len;
     if (nz < 0) [nx, nz] = [-nx, -nz];
     const n = Math.floor(len / 0.55);
+    q.setFromAxisAngle(up, yaw);
+    const flight: THREE.Vector3[] = [];
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n, x = a[0] + dx * t, z = a[2] + dz * t, y = trailHeight(z);
-      q.setFromAxisAngle(up, yaw);
-      treads.push(m.compose(p.set(x, y - 0.08, z), q, s).clone());
-      walls.push(m.compose(p.set(x + nx * 0.95, y + 0.2, z + nz * 0.95), q, s).clone());
+      // the turns are landings of their own: the steps stop at their edge
+      if (onLanding(x, z, 0.3)) continue;
+      treads.push(m.compose(p.set(x, y - 0.59, z), q, s).clone());
+      flight.push(new THREE.Vector3(x, y, z));
     }
+    // the parapet: one sloped wall along the flight, from its first step to its last
+    const f0 = flight[0], f1 = flight[flight.length - 1];
+    const run = Math.hypot(f1.x - f0.x, f1.z - f0.z), rise = f1.y - f0.y;
+    const wall = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(Math.hypot(run, rise) + 0.6, 1.4, 0.26)), wallStone);
+    wall.quaternion.copy(q).multiply(tilt.setFromAxisAngle(along, Math.atan2(rise, run)));
+    wall.position.set((f0.x + f1.x) / 2 + nx * 0.95, (f0.y + f1.y) / 2 - 0.2, (f0.z + f1.z) / 2 + nz * 0.95);
+    group.add(wall);
   }
-  const treadMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 0.18, 1.7), stepStone, treads.length);
+  for (const [x, y, z] of TRAIL.slice(1, -1)) {
+    const pad = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(LANDING.hx * 2 + 0.1, 1.2, LANDING.hz * 2 + 0.1)), stepStone);
+    pad.position.set(x, y - 0.6, z);
+    const out = Math.sign(x);
+    const side = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(0.26, 1.4, LANDING.hz * 2 + 0.36)), wallStone);
+    side.position.set(x + out * (LANDING.hx + 0.18), y - 0.2, z);
+    const front = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(LANDING.hx + 0.3, 1.4, 0.26)), wallStone);
+    front.position.set(x + out * (LANDING.hx / 2 + 0.05), y - 0.2, z + LANDING.hz + 0.05);
+    group.add(pad, side, front);
+  }
+  const treadMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1.2, 1.7), stepStone, treads.length);
   treads.forEach((t, i) => treadMesh.setMatrixAt(i, t));
-  const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.58, 0.55, 0.26), wallStone, walls.length);
-  walls.forEach((t, i) => wallMesh.setMatrixAt(i, t));
   treadMesh.computeBoundingSphere();
-  wallMesh.computeBoundingSphere();
-  group.add(treadMesh, wallMesh);
+  group.add(treadMesh);
   // a lamp at the foot, at each turn, and at the top
   for (const [x, y, z] of TRAIL) {
     const lx = x + (x < 0 ? -1.3 : 1.3);

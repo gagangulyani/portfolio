@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { lightVolume, roomBoxFor, type Box } from "./shaft";
 import type { V3 } from "./kit";
 import { DAY_SECONDS, hourAt, moonDir, moonPhase, sunDir as sunAt, cyclePreset, sunAltitude, lightsLevel } from "./sky/daycycle";
-import { groundUniforms, paintGroundShade } from "./ground";
+import { groundNight, groundUniforms, paintGroundShade } from "./ground";
 import { WEATHER, applyWeather, easeWeather, weatherAt, type Weather, type WeatherMode } from "./sky/weather";
 import { lightning } from "./life";
 
@@ -488,6 +488,8 @@ export class Daylight {
     }
     // and the trees' painted shadows out on the open ground (they redraw only once it has moved two degrees)
     paintGroundShade(p.sunDir);
+    // and the night on it: the moon's faint fill, the lamps' pools
+    groundNight(p);
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemi;

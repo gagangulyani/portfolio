@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { shadowOf } from "./ground";
+import { nightOnGround, shadowOf } from "./ground";
+import { PRESETS } from "./daylight";
 
 describe("a tree's shadow on the ground", () => {
   const tree = { x: 10, z: 20, r: 3, h: 6 };
@@ -31,5 +32,23 @@ describe("a tree's shadow, joined to its tree", () => {
     expect(s.tx).toBeLessThan(0);
     // the crown's shadow reaches back to where the trunk's ends: no gap between them
     expect(Math.hypot(s.x - s.tx, s.z - s.tz)).toBeLessThanOrEqual(s.along);
+  });
+});
+
+describe("night on the ground", () => {
+  it("adds nothing by day", () => {
+    expect(nightOnGround(PRESETS.morning)).toEqual({ moon: 0, lamps: 0 });
+  });
+  it("by night the moon lifts the ground a little and the lamps light pools round them", () => {
+    const n = nightOnGround(PRESETS.night);
+    expect(n.moon).toBeGreaterThan(0);
+    expect(n.moon).toBeLessThan(0.3);
+    expect(n.lamps).toBe(1);
+  });
+  it("the lamps are already half up at golden hour, the moon not yet", () => {
+    const g = nightOnGround(PRESETS.golden);
+    expect(g.moon).toBe(0);
+    expect(g.lamps).toBeGreaterThan(0.3);
+    expect(g.lamps).toBeLessThan(1);
   });
 });

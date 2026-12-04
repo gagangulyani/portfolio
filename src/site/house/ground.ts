@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { V3 } from "./kit";
+import type { Preset } from "./daylight";
 
 // The open ground: the meadow, the hills, the valley floor and the mountain's foot. The sun's shadow map only
 // covers the house and the ground round you (daylight.ts), so the trees out on the hills cast no shadow from it;
@@ -52,6 +53,12 @@ const white = () => {
   return t;
 };
 
+const black = () => {
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
+
 /** The uniforms every ground material shares. */
 export const groundUniforms = {
   groundShade: { value: white() as THREE.Texture },
@@ -60,7 +67,71 @@ export const groundUniforms = {
   // the real shadow map's middle and reach: the painted shadows fade out inside it, so none is doubled
   shadeCentre: { value: new THREE.Vector3() },
   shadeR: { value: 24 },
+  // the night: the moon's faint fill, and the lamps' painted pools with their colour
+  groundPools: { value: black() as THREE.Texture },
+  groundMoon: { value: new THREE.Color(0, 0, 0) },
+  groundLamp: { value: new THREE.Color(0, 0, 0) },
 };
+
+/**
+ * How much the night adds to the open ground under `p`: `moon`, a faint cool light over all of it (so grass by
+ * night reads as grass, not black), and `lamps`, how bright the painted pools round the lamps are.
+ */
+export function nightOnGround(p: Preset) {
+  return { moon: Math.round(p.stars * 0.12 * 1000) / 1000, lamps: Math.min(1, Math.max(0, (p.lamps - 0.35) / 0.65)) };
+}
+
+/** A lamp's light on the ground: centre (x, z), how far it reaches (m) and how strong it is. */
+export type Pool = { x: number; z: number; r: number; k: number };
+const pools: Pool[] = [];
+/** Add lamps whose light the open ground shows, painted, all night (only the nearest few cast real light). */
+export function lightOnGround(list: Pool[]) {
+  // the house is built again on coming back from a page: the same lamps then are not added twice
+  for (const p of list) if (!pools.some((q) => q.x === p.x && q.z === p.z)) pools.push(p);
+  poolsPainted = false;
+}
+let poolsPainted = false;
+let poolCanvas: HTMLCanvasElement | null = null;
+
+/** Paint the lamps' pools of light, warm and soft, into a picture of the valley from above (once). */
+function paintPools() {
+  if (poolsPainted || typeof document === "undefined") return;
+  poolsPainted = true;
+  if (!poolCanvas) {
+    poolCanvas = document.createElement("canvas");
+    poolCanvas.width = poolCanvas.height = COVER.px;
+    const t = new THREE.CanvasTexture(poolCanvas);
+    t.colorSpace = THREE.NoColorSpace;
+    t.flipY = false;
+    groundUniforms.groundPools.value = t;
+  }
+  const g = poolCanvas.getContext("2d")!;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, COVER.px, COVER.px);
+  g.globalCompositeOperation = "lighter";
+  const k = COVER.px / COVER.size;
+  for (const p of pools) {
+    const x = (p.x - COVER.x0) * k, y = (p.z - COVER.z0) * k, r = Math.max(2, p.r * k);
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    const a = Math.min(1, p.k);
+    grad.addColorStop(0, `rgba(255,255,255,${a})`);
+    grad.addColorStop(0.35, `rgba(255,255,255,${a * 0.45})`);
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.globalCompositeOperation = "source-over";
+  (groundUniforms.groundPools.value as THREE.Texture).needsUpdate = true;
+}
+
+/** Set the night's light on the ground for preset `p` (and paint the lamps' pools the first time). */
+export function groundNight(p: Preset) {
+  paintPools();
+  const n = nightOnGround(p);
+  // moonlight is cool and faint; lamplight the lamps' own warm colour
+  groundUniforms.groundMoon.value.set(0.55, 0.68, 1).multiplyScalar(n.moon);
+  groundUniforms.groundLamp.value.set(1, 0.72, 0.42).multiplyScalar(0.9 * n.lamps);
+}
 
 let canvas: HTMLCanvasElement | null = null;
 let shadeTex: THREE.CanvasTexture | null = null;
@@ -177,8 +248,8 @@ export function groundMaterial<T extends THREE.MeshStandardMaterial>(mat: T): T 
         "#include <common>",
         `#include <common>
         varying vec3 vGroundW;
-        uniform sampler2D groundShade, groundNoise;
-        uniform vec3 groundCover, shadeCentre;
+        uniform sampler2D groundShade, groundNoise, groundPools;
+        uniform vec3 groundCover, shadeCentre, groundMoon, groundLamp;
         uniform float shadeR;`,
       )
       .replace(
@@ -208,6 +279,9 @@ export function groundMaterial<T extends THREE.MeshStandardMaterial>(mat: T): T 
           // grass and soil are matte: little of the sheen a rough plane still gets at a glancing angle
           reflectedLight.directSpecular *= gShade * 0.25;
           reflectedLight.indirectSpecular *= 0.35;
+          // by night: the moon's faint fill everywhere, and the warm pools round the lamps
+          float gPool = (gUv.x < 0.0 || gUv.y < 0.0 || gUv.x > 1.0 || gUv.y > 1.0) ? 0.0 : texture2D(groundPools, gUv).r;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * (groundMoon + groundLamp * gPool);
         }`,
       );
   };

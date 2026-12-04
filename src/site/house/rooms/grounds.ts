@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { surface, uvMetres } from "../assets";
 import { hedge } from "./outside";
+import { lightOnGround } from "../ground";
 import { BACK_GATE, FRONT_GATE, PLOT, RIVER, TREES, type P3 } from "../outdoor";
 import type { Preset } from "../daylight";
 import type { LightDef } from "./shared";
@@ -28,7 +29,11 @@ export class Glow {
   lamp(p: P3, size = 0.9, light?: { intensity: number; distance: number }) {
     this.at.push(...p);
     this.sizes.push(size);
-    if (light) this.lights.push({ pos: p, color: "#ffcf94", intensity: light.intensity, distance: light.distance, outside: true });
+    if (light) {
+      this.lights.push({ pos: p, color: "#ffcf94", intensity: light.intensity, distance: light.distance, outside: true });
+      // and its pool on the ground, painted, so it shows however far you are from it
+      lightOnGround([{ x: p[0], z: p[2], r: light.distance * 0.75, k: 0.6 * Math.min(1, light.intensity / 2.4) }]);
+    }
   }
 
   /** the halos, as one draw */

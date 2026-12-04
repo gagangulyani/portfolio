@@ -28,6 +28,18 @@ function fakeLoader() {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("assets", () => {
+  it("loads at once what a scope asks for after it was started", async () => {
+    const f = fakeLoader();
+    const a = new Assets(f.loader);
+    a.start(["hall"]);
+    const g = a.scope("hall", () => a.model("plant"));
+    a.scope("studio", () => a.model("desk"));
+    expect(f.asked).toEqual(["/house/models/plant.glb"]);
+    f.finish("/house/models/plant.glb");
+    await a.ready("hall");
+    expect(g.children.length).toBe(1);
+  });
+
   it("hands out an empty group that fills when the model loads", async () => {
     const f = fakeLoader();
     const a = new Assets(f.loader);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { northHeight } from "./mountains";
+import { farHeight, northHeight } from "./mountains";
 import { FOOT, LEDGE, LEDGE_Y, TRAIL, trailHeight } from "../outdoor";
 
 describe("the north mountain", () => {
@@ -28,5 +28,23 @@ describe("the north mountain", () => {
       const x = from[0] + (to[0] - from[0]) * t, y = from[1] + (to[1] - from[1]) * t, z = from[2] + (to[2] - from[2]) * t;
       expect(northHeight(x, z), `t=${t}`).toBeLessThan(y);
     }
+  });
+});
+
+describe("the far peaks", () => {
+  it("carry little detail finer than their grid (6 m) can show, which only aliases into streaks", () => {
+    // on average, how far the ground between two of the ring's points strays from the straight line between them
+    let sum = 0;
+    const n = 3000;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, r = 200 + (i % 7) * 50, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      sum += Math.abs(farHeight(x + 3, z, 1.3) - (farHeight(x, z, 1.3) + farHeight(x + 6, z, 1.3)) / 2);
+    }
+    expect(sum / n).toBeLessThan(1.1);
+  });
+  it("still rise into real mountains", () => {
+    let top = 0;
+    for (let i = 0; i < 2000; i++) top = Math.max(top, farHeight(Math.cos(i) * 400, Math.sin(i) * 400, 4.7));
+    expect(top).toBeGreaterThan(110);
   });
 });

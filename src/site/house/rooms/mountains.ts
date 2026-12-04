@@ -3,7 +3,7 @@ import { surface, uvTimes } from "../assets";
 import { impostorMesh, jacaranda } from "../impostor";
 import { castOnGround, groundMaterial } from "../ground";
 import { southHill, treeCrown } from "./calm";
-import { FOOT, LEDGE, LEDGE_Y, RIVER, SLOPE, TRAIL, trailHeight } from "../outdoor";
+import { FOOT, LANDING, LEDGE, LEDGE_Y, RIVER, SLOPE, TRAIL, trailHeight } from "../outdoor";
 import type { Preset } from "../daylight";
 import { hash } from "../life";
 import type { Side } from "./calm";
@@ -62,6 +62,8 @@ export function northHeight(x: number, z: number) {
   // gullies and spurs running straight down the face, the way water cuts it
   h += (ridged(x * 0.11 + 5, z * 0.022, 3) - 0.45) * 7 * rough * smooth(2, 14, h);
   if (trail < 1.4) h = trailHeight(z) - 0.04;
+  // under the landings at the turns, the ground lies level with them
+  for (const [tx, ty, tz] of TRAIL.slice(1, -1)) if (Math.abs(x - tx) < LANDING.hx + 0.6 && Math.abs(z - tz) < LANDING.hz + 0.6) h = ty - 0.04;
   if (onLedge && x > LEDGE.x0 - 0.5 && x < LEDGE.x1 + 0.5 && z < LEDGE.z0 + 0.5) h = LEDGE_Y - 0.02;
   return Math.max(0, h);
 }
@@ -131,6 +133,18 @@ function grid(x0: number, x1: number, z0: number, z1: number, step: number, heig
   return geo;
 }
 
+/**
+ * The far peaks' height, before they are faded in and out at the ring's edges. The ground is pushed about by a
+ * slow noise first, so the ridges wander and branch the way eroded ones do rather than lining up on the noise's
+ * grid; and it carries no detail finer than the ring's points are apart (6-12 m), which would only alias into
+ * streaks and spikes.
+ */
+export function farHeight(x: number, z: number, seed: number) {
+  const wx = x + (noise(x * 0.004 + seed, z * 0.004) - 0.5) * 90;
+  const wz = z + (noise(x * 0.004 - 7, z * 0.004 + seed) - 0.5) * 90;
+  return 20 + 160 * ridged(wx * 0.0075 + seed, wz * 0.0075 - seed, 4);
+}
+
 /** A ring of peaks round the valley, `r0`..`r1` from the house, built on a polar grid. */
 function ring(r0: number, r1: number, segs: number, rings: number, seed: number) {
   const pos: number[] = [], idx: number[] = [];
@@ -144,8 +158,7 @@ function ring(r0: number, r1: number, segs: number, rings: number, seed: number)
       // rising from the valley floor through foothills to the crests, then falling away behind them; the ridges
       // are noise over the ground itself, so spurs and valleys run in every direction, not only round the ring
       const env = smooth(0, 0.45, k) * (1 - smooth(0.75, 1, k)) * (0.45 + 0.55 * noise(x * 0.004 + seed, z * 0.004));
-      const h = 25 + 150 * ridged(x * 0.0075 + seed, z * 0.0075 - seed, 6);
-      const y = j === 0 ? -1 : h * env + 6 * noise(x * 0.05, z * 0.05) * env;
+      const y = j === 0 ? -1 : farHeight(x, z, seed) * env;
       pos.push(x, y, z);
     }
   }
@@ -188,11 +201,12 @@ export function buildMountains(): Side {
   group.add(near);
 
   // the rings of far peaks, one mesh each, flat-lit by the sky and fading into the haze
-  const far = hazy(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7);
-  for (const [r0, r1, seed] of [[150, 330, 1.3], [300, 620, 4.7]] as const) {
+  // the further ring sinks deeper into the haze, the way distance pales real mountains; the snow lies lower than
+  // on the near peak, so their tops read as high country from the valley
+  for (const [r0, r1, seed, keep] of [[150, 330, 1.3, 0.7], [300, 620, 4.7, 0.84]] as const) {
     const g = ring(r0, r1, 320, 44, seed);
-    paint(g, 120, FAR);
-    const m = new THREE.Mesh(g, far);
+    paint(g, 90, FAR);
+    const m = new THREE.Mesh(g, hazy(new THREE.MeshLambertMaterial({ vertexColors: true }), keep));
     m.userData.ownShadow = true;
     m.userData.keep = true; // its colours live in a vertex attribute the bake would drop
     group.add(m);

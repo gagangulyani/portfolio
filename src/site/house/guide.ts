@@ -59,3 +59,13 @@ export class GuideTrail {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
+
+/**
+ * How much faster than a stroll the house walks you when it is taking you somewhere `left` metres away: a room
+ * or two at the normal pace, a long way out of doors (the river, the climb to the Stoa) up to three times as fast,
+ * easing back as you near the end so you still arrive at a walk.
+ */
+export function walkPace(left: number) {
+  const t = Math.min(1, Math.max(0, (left - 6) / 24));
+  return 1 + 2 * t * t * (3 - 2 * t);
+}

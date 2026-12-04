@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideDots } from "./guide";
+import { guideDots, walkPace } from "./guide";
 
 describe("guide dots", () => {
   it("lie on the floor along the way, evenly spaced, starting a step ahead of you", () => {
@@ -26,5 +26,19 @@ describe("guide dots", () => {
   it("show nothing once you are there", () => {
     expect(guideDots([0, 1.62, 0], [], 1.62, 1)).toEqual([]);
     expect(guideDots([0, 1.62, 0], [[0, 1.62, -1]], 1.62, 1)).toEqual([]);
+  });
+});
+
+describe("walkPace", () => {
+  it("walks at the normal pace for a short way", () => {
+    expect(walkPace(1)).toBe(1);
+    expect(walkPace(6)).toBe(1);
+  });
+  it("hurries on a long way, up to three times as fast", () => {
+    expect(walkPace(40)).toBeGreaterThan(2.5);
+    expect(walkPace(200)).toBeCloseTo(3);
+  });
+  it("never slows as the way left grows", () => {
+    for (let d = 0; d < 100; d += 0.5) expect(walkPace(d + 0.5)).toBeGreaterThanOrEqual(walkPace(d));
   });
 });

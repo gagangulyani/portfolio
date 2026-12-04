@@ -404,7 +404,9 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 /* the room card moves up out of the strip's way */
 @media (min-width: 760px) { .house.hud-on:not(.is-touch) .house-card { bottom: 8.5rem; } }
 @media (max-width: 759px) { .hint-strip { left: .75rem; max-width: calc(100% - 1.5rem); } .house.hud-on:not(.is-touch) .house-card { bottom: 11.5rem; } }
-.house.hud-on.is-touch .house-card { bottom: calc(13.75rem + env(safe-area-inset-bottom)); }
+/* phones: the card goes to the top, short, so the middle of the view (what you are looking at, and reading) stays clear */
+.house.is-touch .house-card { top: calc(4.4rem + env(safe-area-inset-top)); bottom: auto; max-height: 30%; }
+.house.is-touch .house-card p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---- where the house is walking you: a pill at the top, the way itself lit on the floor ---- */
 .house-heading {
@@ -422,8 +424,9 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   transition: width .12s ease, height .12s ease, margin .12s ease, background .12s ease;
 }
 .reticle.on { width: 18px; height: 18px; margin: -9px 0 0 -9px; background: transparent; border: 2px solid var(--brass); box-shadow: 0 0 10px rgba(201,164,92,.6), inset 0 0 0 1px rgba(0,0,0,.3); }
+/* low in the view, not under the dot: what you aim at (a plaque, a face, a photo) stays in sight while you hold */
 .aim-prompt, .aim-act {
-  position: absolute; left: 50%; top: calc(50% + 1.6rem); transform: translateX(-50%); white-space: nowrap;
+  position: absolute; left: 50%; bottom: calc(11rem + env(safe-area-inset-bottom)); transform: translateX(-50%); white-space: nowrap;
   display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .75rem .4rem .45rem; border-radius: 999px;
   background: rgba(20,18,16,.8); border: 1px solid rgba(239,232,218,.2); color: var(--paper); font-size: .85rem;
 }
@@ -432,7 +435,7 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .aim-prompt span, .aim-act span { max-width: min(18rem, 60vw); overflow: hidden; text-overflow: ellipsis; }
 .aim-prompt strong, .aim-act strong { color: var(--brass-2); font-weight: 600; }
 /* a phone: the prompt is a button to tap */
-.aim-act { z-index: 3; padding: .55rem 1rem; min-height: 2.75rem; font: inherit; font-size: .9rem; cursor: pointer; }
+.aim-act { z-index: 3; padding: .55rem 1rem; min-height: 2.75rem; font: inherit; font-size: .9rem; cursor: pointer; bottom: calc(12.6rem + env(safe-area-inset-bottom)); }
 .aim-act svg { color: var(--brass-2); }
 @media (prefers-reduced-motion: no-preference) { .aim-prompt, .aim-act { animation: aim-in .15s ease both; } }
 /* holding E: a ring fills round the dot, and a bar under the prompt */

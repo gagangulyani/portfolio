@@ -61,6 +61,11 @@ describe("outside", () => {
     expect(len / 2.08).toBeLessThan(55);
   });
 
+  it("each turn of the trail is a flat landing, level with the turn", () => {
+    for (const [x, y, z] of TRAIL.slice(1, -1))
+      for (const [dx, dz] of [[0.9, 0.6], [-0.7, -0.7], [0.5, -0.8], [-0.9, 0.7]]) expect(outdoorFloor(x + dx, z + dz, y, false), `${x + dx},${z + dz}`).toBe(y);
+  });
+
   it("the mountain off the trail cannot be walked", () => {
     expect(outdoorFloor(0, -49, 7.5, false)).toBeNull(); // between two legs
     expect(outdoorFloor(-25, -55, 0, false)).toBeNull();

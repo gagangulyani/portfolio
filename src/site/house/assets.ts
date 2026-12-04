@@ -37,6 +37,8 @@ export class Assets {
   private current: string | null = null;
   private reqs = new Map<string, Req[]>();
   private cache = new Map<string, Promise<unknown>>();
+  /** scopes already started: what they ask for from now on loads at once */
+  private live = new Set<string>();
 
   constructor(
     private loader: Loader,
@@ -82,6 +84,7 @@ export class Assets {
     const req: Req = { run: work, started: false, settled: false, done, finish };
     if (!this.reqs.has(id)) this.reqs.set(id, []);
     this.reqs.get(id)!.push(req);
+    if (this.live.has(id)) this.run(req);
     return req;
   }
 
@@ -197,22 +200,29 @@ export class Assets {
   /** Forget every request (a house was taken down): its groups and materials can go; fetched files stay cached. */
   clear() {
     this.reqs.clear();
+    this.live.clear();
   }
 
-  /** Begin loading these scopes (nothing loads before this). */
+  private run(r: Req) {
+    if (r.started) return;
+    r.started = true;
+    r.run()
+      .catch((e) => console.warn("house asset failed", e))
+      .finally(() => {
+        r.settled = true;
+        r.finish();
+      });
+  }
+
+  /**
+   * Begin loading these scopes (nothing loads before this). A scope started before it is built loads each file
+   * the moment it is asked for, so the downloads run while the rest of the house is still being built.
+   */
   start(ids: string[]) {
-    ids.forEach((id) =>
-      (this.reqs.get(id) ?? []).forEach((r) => {
-        if (r.started) return;
-        r.started = true;
-        r.run()
-          .catch((e) => console.warn("house asset failed", e))
-          .finally(() => {
-            r.settled = true;
-            r.finish();
-          });
-      }),
-    );
+    ids.forEach((id) => {
+      this.live.add(id);
+      (this.reqs.get(id) ?? []).forEach((r) => this.run(r));
+    });
   }
 
   /** Resolves when everything `id` asked for has loaded or failed, or after `capMs` if given (a fetch that stalls). */

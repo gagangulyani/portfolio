@@ -47,6 +47,12 @@ export const LEDGE = { x0: -17, x1: 17, z0: -64.3, z1: -73.4 };
 /** The trail: four legs across the slope, three switchbacks, from the mountain's foot to the ledge. */
 export const TRAIL: P3[] = [[-10, 0, -44], [10, 7.5, -49], [-10, 15, -54], [10, 22.5, -59], [-10, 30, -64]];
 const TRAIL_HALF = 0.8;
+/** The flat stone landing at each turn of the trail: this far either side of the turn in x, and in z. */
+export const LANDING = { hx: 1.1, hz: 1.0 };
+/** Is (x, z) on one of the trail's landings (grown by `grow` metres all round)? */
+export function onLanding(x: number, z: number, grow = 0) {
+  return TRAIL.slice(1, -1).some(([tx, , tz]) => Math.abs(x - tx) <= LANDING.hx + grow && Math.abs(z - tz) <= LANDING.hz + grow);
+}
 
 /** The trail's height where it crosses `z`: the slope's height, from the foot to the ledge. */
 export function trailHeight(z: number) {
@@ -54,7 +60,7 @@ export function trailHeight(z: number) {
 }
 
 /** The Stoa's columns and herms, which you walk round. */
-export const STOA = { z: -69, front: -66, back: -72, half: 15, columns: 11, herms: [-10, -5, 0, 5, 10], hermZ: -71.2 };
+export const STOA = { z: -69, front: -66, back: -72, half: 15, columns: 12, herms: [-10, -5, 0, 5, 10], hermZ: -71.2 };
 export const COLUMNS: [number, number][] = Array.from({ length: STOA.columns }, (_, i) => [-STOA.half + (i * 2 * STOA.half) / (STOA.columns - 1), STOA.front]);
 
 const segDist = (x: number, z: number, a: P3, b: P3) => {
@@ -84,6 +90,8 @@ export function outdoorFloor(x: number, z: number, feet: number, open: boolean):
     return flat(feet, LEDGE_Y);
   }
   if (z < FOOT + TRAIL_HALF) {
+    for (const [tx, ty, tz] of TRAIL.slice(1, -1))
+      if (Math.abs(x - tx) <= LANDING.hx && Math.abs(z - tz) <= LANDING.hz && Math.abs(ty - feet) < 0.6) return ty;
     for (let i = 1; i < TRAIL.length; i++)
       if (segDist(x, z, TRAIL[i - 1], TRAIL[i]) <= TRAIL_HALF) {
         const h = trailHeight(z);

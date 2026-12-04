@@ -23,7 +23,8 @@ import { buildRain } from "./rooms/rain";
 import { waterLook } from "./water";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
-import { GuideTrail } from "./guide";
+import { GuideTrail, walkPace } from "./guide";
+import { DepthOfField, dofGoal, dofStep } from "./dof";
 import { RUN, holdStep, inReach, mouseLook, stickLook, verbFor, type Hold } from "../controls";
 
 /** Seen from the porch, the hall or a window you can stand at: loaded before the house shows. */
@@ -208,6 +209,11 @@ export class House {
     this.lightMode = readLightMode();
     this.daylight = new Daylight(this.scene, r, this.lightMode, readWeatherMode());
     const assets = houseAssets();
+    // what you see from the start, plus the room you start in: these files download while the house is built
+    const startRoom = start ? roomAt(...safeStart(start.pos, spots[0].pos)) : "hall";
+    const first = [...ALWAYS, ...(GATED.includes(startRoom) ? [startRoom] : [])];
+    this.firstRooms = first;
+    assets.start(first);
     const outside = assets.scope("outside", () => buildOutside());
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
@@ -333,15 +339,11 @@ export class House {
     });
 
     // photos are uploaded the moment they decode; phones keep them smaller
-    const groundFloor = this.queuePhotos();
+    const { shown: groundFloor, rest: morePhotos } = this.queuePhotos();
     // compile every material now, behind the fade-in, so no room (and no light preset) stutters the first time
     // you see it: everything is shown for the pass, including what the starting light hides (stars, rays)
     // Models and textures first (a material that gets its maps later needs a different shader), for what you can
     // see from the start, plus the room you start in. The rooms behind doors follow once the house is showing.
-    const startRoom = start ? roomAt(...safeStart(start.pos, spots[0].pos)) : "hall";
-    const first = [...ALWAYS, ...(GATED.includes(startRoom) ? [startRoom] : [])];
-    this.firstRooms = first;
-    assets.start(first);
     const later = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
     const arrived = Promise.race([Promise.all(first.map((id) => assets.ready(id))), later(20000)]);
     const compiled = arrived
@@ -357,6 +359,7 @@ export class House {
       });
     this.ready = Promise.all([compiled, Promise.race([groundFloor, later(6000)])]).then(() => {
       this.isReady = true;
+      morePhotos();
       this.renderer.shadowMap.needsUpdate = true;
       if (GATED.includes(startRoom)) this.entered.add(startRoom);
       // capped, so a fetch that stalls on a bad network cannot keep a door shut for good
@@ -413,6 +416,14 @@ export class House {
   }
 
   private introWait = 0;
+  private size = { w: 1, h: 1 };
+  // depth of field while you pay attention to something (computers only: it is a second pass over the picture)
+  private dof = window.matchMedia?.("(pointer: coarse)").matches ? null : new DepthOfField();
+  private dofLevel = 0;
+  private focus = 3;
+  private focusGoal = 3;
+  private still = 0;
+  private atSpot = false;
   private pool: THREE.PointLight[] = [];
   // which lamp each light in the pool shows, fading as lamps come and go
   private lamps = new LightPool<LightDef>(5, 0.45);
@@ -726,6 +737,7 @@ export class House {
   }
 
   private arrive(s: Spot) {
+    this.atSpot = true;
     this.cb.onSpot(s);
     this.arriveSpot = null;
     this.dwell = DWELL;
@@ -756,7 +768,10 @@ export class House {
       const d = seg.to.clone().sub(this.pos);
       const flat = Math.hypot(d.x, d.z);
       const len = d.length();
-      const stepLen = SPEED * dt;
+      // a long way is walked faster, easing back near the end
+      let left = len;
+      for (let i = 1; i < this.path.length; i++) left += this.path[i].to.distanceTo(this.path[i - 1].to);
+      const stepLen = SPEED * walkPace(left) * dt;
       if (flat > 0.25) {
         const heading = Math.atan2(-d.x, -d.z);
         this.yaw += angDiff(this.yaw, heading) * Math.min(1, dt * 5);
@@ -1044,11 +1059,12 @@ export class House {
         });
       }
     };
-    pump();
     this.cleanups.push(() => (stopped = true));
-    // what you can see from the start: wait for these before showing the house (each loads once)
+    // what you can see from the start: wait for these before showing the house (each loads once); the rest
+    // wait until it shows, so they don't take the bandwidth the first rooms' files need
     const first = new Set<RoomId>(["hall", "living", "work"]);
-    return Promise.all(this.rooms.filter((r) => first.has(r.id)).flatMap((r) => r.lazy.map((l) => l.load()))).then(() => {});
+    const shown = Promise.all(this.rooms.filter((r) => first.has(r.id)).flatMap((r) => r.lazy.map((l) => l.load()))).then(() => {});
+    return { shown, rest: pump };
   }
 
   /** Touch stick, each axis -1..1. */
@@ -1103,6 +1119,7 @@ export class House {
   }
 
   private userTookOver() {
+    this.atSpot = false;
     this.stopTour();
     this.introWait = 0;
     if (this.path.length) this.path = [];
@@ -1112,8 +1129,8 @@ export class House {
   }
 
   private pick(x: number, y: number) {
-    const el = this.renderer.domElement;
-    const ndc = new THREE.Vector2((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1);
+    // the canvas's size as of the last resize: reading it from the page here would force a layout every pick
+    const ndc = new THREE.Vector2((x / this.size.w) * 2 - 1, -(y / this.size.h) * 2 + 1);
     this.ray.setFromCamera(ndc, this.camera);
     this.ray.far = 14;
     return this.ray.intersectObjects(this.hitTargets, true)[0];
@@ -1184,7 +1201,10 @@ export class House {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (!w || !h) return;
+    this.size = { w, h };
     this.renderer.setSize(w, h, false);
+    const px = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.dof?.setSize(px.x, px.y);
     this.css.setSize(w, h);
     const a = w / h;
     this.camera.aspect = a;
@@ -1291,8 +1311,9 @@ export class House {
     this.aimWait -= dt;
     if (this.aimWait <= 0 && this.cb.onAim) {
       this.aimWait = 0.1;
-      const el = this.renderer.domElement;
-      const hit = this.pick(el.clientWidth / 2, el.clientHeight / 2);
+      const hit = this.pick(this.size.w / 2, this.size.h / 2);
+      // what is in the middle of the view is what you look at: the focus, when there is depth of field
+      this.focusGoal = hit ? hit.distance : 12;
       const h = hit && inReach(hit.distance) ? this.hotOf(hit.object) : null;
       if (h !== this.aim) {
         this.aim = h;
@@ -1326,7 +1347,17 @@ export class House {
       this.cb.onHover(null, 0, 0);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    // nothing is drawn until every shader is compiled (off the main thread where the browser can): a draw before
+    // that would compile them all at once, here, and freeze the page for seconds behind the loading screen
+    if (this.compiled) {
+      const moving = this.moving();
+      this.still = moving ? 0 : this.still + dt;
+      this.dofLevel = dofStep(this.dofLevel, dofGoal({ moving, aiming: !!this.aim, atSpot: this.atSpot, still: this.still }), dt);
+      this.focus += (this.focusGoal - this.focus) * Math.min(1, dt * 6);
+      // exploring, it is never drawn at all: the plain picture, at no extra cost
+      if (this.dof && this.dofLevel > 0.01) this.dof.render(this.renderer, this.scene, this.camera, this.focus, this.dofLevel);
+      else this.renderer.render(this.scene, this.camera);
+    }
     this.updateLive();
   }
 
@@ -1338,6 +1369,7 @@ export class House {
 
   dispose() {
     this.photoOwner.disposed = true;
+    this.dof?.dispose();
     cancelAnimationFrame(this.raf);
     this.running = false;
     this.cleanups.forEach((c) => c());
