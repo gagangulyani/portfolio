@@ -55,6 +55,7 @@ export function buildRiver(look: WaterLook, reduced: boolean, mirror: { width: n
     gap: { value: RIVER.gap },
     flow: { value: 0.12 },
     bedY: { value: RIVER.bed },
+    midZ: { value: RIVER.mid },
     lift: { value: 0 },
     drain: { value: 0 },
   });

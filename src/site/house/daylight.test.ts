@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { OUTDOOR_ENV, PRESETS, castsShadow, dimEnvironment, mix, nextMode, presetFor } from "./daylight";
+import { OUTDOOR_ENV, PRESETS, castsShadow, dimEnvironment, mix, nextMode, outdoorEnv, presetFor } from "./daylight";
 
 const at = (h: number, m: number) => new Date(2026, 11, 3, h, m);
 
@@ -146,5 +146,19 @@ describe("castsShadow", () => {
     expect(castsShadow(0.02, false)).toBe(false);
     expect(castsShadow(0.25, true)).toBe(false);
     expect(castsShadow(1.2, true)).toBe(true); // a row of shrubs
+  });
+});
+
+describe("outdoorEnv", () => {
+  it("keeps the day's fill light by day", () => {
+    expect(outdoorEnv(PRESETS.morning)).toBeCloseTo(OUTDOOR_ENV);
+  });
+  it("all but goes at night, so the walls outside are lit by the moon and the lamps, not by a room's light", () => {
+    expect(outdoorEnv(PRESETS.night)).toBeLessThan(OUTDOOR_ENV * 0.15);
+  });
+  it("fades with the evening", () => {
+    const dusk = mix(PRESETS.golden, PRESETS.night, 0.5);
+    expect(outdoorEnv(dusk)).toBeLessThan(outdoorEnv(PRESETS.golden));
+    expect(outdoorEnv(dusk)).toBeGreaterThan(outdoorEnv(PRESETS.night));
   });
 });

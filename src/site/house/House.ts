@@ -11,7 +11,7 @@ import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit"
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
 import { inHouse, spineRoute, type P3 } from "./outdoor";
 import { roomsShown, Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
-import { Daylight, castsShadow, dimEnvironment, lampLevel, type LightMode, type Preset, type SkyState } from "./daylight";
+import { Daylight, castsShadow, dimEnvironment, lampLevel, outdoorEnv, type LightMode, type Preset, type SkyState } from "./daylight";
 import { WEATHER_KEY, readWeather, type WeatherMode } from "./sky/weather";
 import { buildOutside } from "./rooms/outside";
 import { buildCalm, gusts, type Side } from "./rooms/calm";
@@ -69,9 +69,10 @@ export function readWeatherMode(): WeatherMode {
   }
 }
 
+/** The light the visitor picked (or ?light= for checks), else the clock. */
 export function readLightMode(): LightMode {
   try {
-    const v = localStorage.getItem(LIGHT_KEY);
+    const v = new URLSearchParams(window.location.search).get("light") ?? localStorage.getItem(LIGHT_KEY);
     return v === "morning" || v === "golden" || v === "night" ? v : "auto";
   } catch {
     return "auto";
@@ -198,8 +199,7 @@ export class House {
     pmrem.dispose();
     // outside light: sky, sun or moon, sky light, window patches; follows the visitor's clock unless they pick one
     // the visitor's saved choice (or ?light= for checks) applies at once, with no fade
-    const asked = new URLSearchParams(window.location.search).get("light") ?? readLightMode();
-    this.lightMode = asked === "morning" || asked === "golden" || asked === "night" ? asked : "auto";
+    this.lightMode = readLightMode();
     this.daylight = new Daylight(this.scene, r, this.lightMode, readWeatherMode());
     const assets = houseAssets();
     const outside = assets.scope("outside", () => buildOutside());
@@ -280,8 +280,8 @@ export class House {
       }
     });
     // porch outside the front door
-    // the porch: terracotta tiles, as on a North Indian verandah
-    const porch = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(6, 6), 6, 6), assets.scope("outside", () => surface("terracotta", { color: "#b59a8a", tile: 1.2, roughness: 0.9 })));
+    // the porch: terracotta tiles, as on a North Indian verandah (the photo is dark: lifted to fired clay's colour)
+    const porch = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(6, 6), 6, 6), assets.scope("outside", () => surface("terracotta", { color: new THREE.Color(3.3, 3.1, 3), tile: 1.2, roughness: 0.9 })));
     porch.rotation.x = -Math.PI / 2;
     porch.position.set(0, -0.01, 6);
     this.scene.add(porch);
@@ -295,8 +295,25 @@ export class House {
     this.shadowFlags();
     // outdoors the light is the sun and the sky; models arrive later, so again once their files are in
     const outdoors = [outside.group, facade.group, ...this.sides.map((s) => s.group), porch];
-    const dim = () => outdoors.forEach((g) => dimEnvironment(g));
+    // the environment light outdoors follows the sky: kept by day, all but gone at night
+    // (three ignores a material's envMapIntensity when the light comes from scene.environment, using the scene's
+    // own intensity for all; so each outdoor material takes the map itself, and its own intensity with it)
+    const envMap = this.scene.environment;
+    let envK = this.scene.environmentIntensity * outdoorEnv(this.daylight.current);
+    const outMats = new Set<THREE.MeshStandardMaterial>();
+    const dim = () => {
+      outdoors.forEach((g) => dimEnvironment(g, envK, outMats));
+      outMats.forEach((m) => {
+        if (m.envMap) return;
+        m.envMap = envMap;
+        m.needsUpdate = true;
+      });
+    };
     dim();
+    this.daylight.onChange((p) => {
+      envK = this.scene.environmentIntensity * outdoorEnv(p);
+      outMats.forEach((m) => (m.envMapIntensity = envK));
+    });
     void Promise.all([assets.ready("outside"), assets.ready("skin")]).then(dim);
     // the house's outside walls stop the dot from reaching through them; the Stoa and the marker take taps
     this.hitTargets = [...this.rooms.map((r) => r.group), facade.group, this.stoaGroup];
@@ -461,7 +478,8 @@ export class House {
     const w = (l: LightDef) => {
       const d = Math.hypot(l.pos[0] - here.x, l.pos[1] - here.y, l.pos[2] - here.z);
       const same = roomAt(l.pos[0], l.pos[1] + EYE - 1, l.pos[2]) === this.room;
-      return d - (same ? 6 : 0);
+      // the porch light washes the whole front of the house: from the garden it counts for more than a bollard
+      return d - (same ? 6 : 0) - (l === this.porch ? 6 : 0);
     };
     cands.sort((a, b) => w(a) - w(b));
     this.lamps.want(cands);

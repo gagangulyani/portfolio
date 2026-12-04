@@ -79,12 +79,15 @@ export function waterLook(): WaterLook {
 const VERT = /* glsl */ `
   attribute float depth;
   uniform float time, level;
-  uniform float lift, gap, wallW, drain, bedY;
+  uniform float lift, gap, wallW, drain, bedY, midZ;
   uniform mat4 textureMatrix;
   varying vec3 vWorld;
   varying float vDepth;
   varying vec4 vMirror;
   varying float vLift;
+  varying vec2 vPileGrad;
+  // the slope of smoothstep(a, b, x) at x
+  float dSmooth(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return 6.0 * t * (1.0 - t) / (b - a); }
   ${WAVES_GLSL}
   #include <fog_pars_vertex>
   void main() {
@@ -94,7 +97,12 @@ const VERT = /* glsl */ `
     float side = abs(w.x) - gap * 0.5;
     // a mass of water held up beside the gap: level on top for a few metres, then falling away to the river's own
     // level; it tapers to nothing toward each bank, so its ends meet the shore instead of standing as a cut sheet
-    float pile = lift * (1.0 - smoothstep(wallW * 0.8, wallW * 0.8 + 12.0, side)) * step(0.0, side) * smoothstep(0.1, 2.6, depth);
+    float across = 1.0 - smoothstep(wallW * 0.8, wallW * 0.8 + 12.0, side), along = smoothstep(0.1, 2.6, depth);
+    float pile = lift * across * step(0.0, side) * along;
+    // the pile's own smooth slope, so its back is lit as a curve and not as the grid's flat facets (the depth
+    // falls 0.9 m per metre toward each bank, until it reaches 3 m)
+    float dDepth = depth < 2.99 ? 0.9 * sign(midZ - w.z) : 0.0;
+    vPileGrad = lift * step(0.0, side) * vec2(-dSmooth(wallW * 0.8, wallW * 0.8 + 12.0, side) * sign(w.x) * along, across * dSmooth(0.1, 2.6, depth) * dDepth);
     // lifted by the waves' height, so a trough never shows the shore under the water
     w.y += (waveAt(w.xz, time, level) + ${WAVE_AMP.toFixed(3)} * level) * calm * (1.0 - min(1.0, pile)) + pile;
     // inside the gap the water drains away to below the bed; the columns at its edge make the walls' faces
@@ -117,6 +125,7 @@ const FRAG = /* glsl */ `
   varying float vDepth;
   varying vec4 vMirror;
   varying float vLift;
+  varying vec2 vPileGrad;
   ${WAVES_GLSL}
   #include <fog_pars_fragment>
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -162,6 +171,8 @@ const FRAG = /* glsl */ `
     // on the walls the surface stands up: light it by its real slope
     vec3 gn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     if (dot(gn, v) < 0.0) gn = -gn;
+    // the faces at the gap stand upright and keep their own normal; everywhere else the pile's smooth slope
+    if (abs(gn.y) > 0.2) gn = normalize(vec3(-vPileGrad.x, 1.0, -vPileGrad.y));
     // lifted water follows its own slope (with the ripples on it); only its steep faces count as the walls
     float lifted = smoothstep(0.02, 0.3, vLift);
     n = normalize(mix(n, normalize(gn + vec3(-slope.x, 0.0, -slope.y) * 0.6), lifted));
@@ -222,6 +233,7 @@ export function waterSurface(geo: THREE.BufferGeometry, look: WaterLook, mirror:
     lift: { value: 0 },
     gap: { value: 0 },
     wallW: { value: 3 },
+    midZ: { value: 0 },
     drain: { value: 0 },
     bedY: { value: 0 },
     flow: { value: 0 },

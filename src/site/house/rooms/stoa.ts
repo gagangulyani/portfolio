@@ -88,7 +88,7 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
   const glow = new Glow();
   const stone = surface("sandstone", { color: "#ddcfb5", tile: 0.9 });
   const marble = surface("marble", { color: "#f2eee6", tile: 1.2 });
-  const roofMat = surface("terracotta", { color: "#b06a4c", tile: 1 });
+  const roofMat = surface("terracotta", { color: new THREE.Color(3, 2.7, 2.6), tile: 1 });
   const metal = new THREE.MeshStandardMaterial({ color: "#2b2622", roughness: 0.5, metalness: 0.6 });
   // the trail is cut from the mountain's own grey stone, worn paler on the treads
   const stepStone = surface("sandstone", { color: "#a49b8d", tile: 0.9 });

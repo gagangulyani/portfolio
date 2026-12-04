@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { model, surface } from "../assets";
+import { model, surface, uvMetres } from "../assets";
 import { gigs, photos } from "../../content";
 import { palette } from "../../three/textures";
 import { M, box, canvasTex, contactShadow, cyl, doorLeaf, framed, plant, plaque, rbox, shell, sign, table, windowUnit, type Lazy, type V3 } from "../kit";
@@ -253,15 +253,10 @@ export function buildHall(ctx: Ctx): Room {
   g.add(bench);
   contactShadow(1.2, 0.55, [1.6, 0, 2.72], g);
 
-  // porch: a stone path to the hedge gap, low path lights in a rhythm toward the door, planters and a doormat
-  box(1.1, 0.01, 8.2, M.std("#6f675c", 1), [0, 0, 7.15], g);
-  const postMat = M.std("#2b2724", 0.6, 0.4);
-  const postGlow = M.glow("#ffd9a0");
-  for (const [x, z] of [[-0.85, 4.3], [0.85, 5.5], [-0.85, 6.7], [0.85, 7.9]]) {
-    cyl(0.03, 0.035, 0.34, postMat, [x, 0.17, z], g, 10);
-    cyl(0.045, 0.045, 0.06, postGlow, [x, 0.37, z], g, 14);
-    cyl(0.07, 0.07, 0.015, postMat, [x, 0.405, z], g, 14);
-  }
+  // porch: a flagstone path to the hedge gap (its lights are the grounds' bollards), planters and a doormat
+  const walk = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(1.1, 0.01, 8.2)), surface("sandstone", { color: "#b3a896", tile: 0.8, roughness: 0.9 }));
+  walk.position.set(0, 0, 7.15);
+  g.add(walk);
   // two different planters either side of the door: a round pot with a leafy plant, a stone urn with a taller one
   const pl1 = plant("leafy", 0.9);
   pl1.position.set(-1.05, 0, 3.55); // its leaves reach 0.45 m: clear of the front wall (z 3)

@@ -57,16 +57,29 @@ export const PRESETS: Record<PresetName, Preset> = {
  */
 export const OUTDOOR_ENV = 0.3;
 
-/** Cut the environment light on everything under `root` (glass keeps its reflections). */
-export function dimEnvironment(root: THREE.Object3D, k = OUTDOOR_ENV) {
+/**
+ * How much of the environment light is kept outdoors under `p`: OUTDOOR_ENV by day, fading with the sky after
+ * sunset to almost none at night (the environment is a lit room; by night the walls outside take the moon and
+ * the lamps, and a room's light on them makes the whole front glow).
+ */
+export function outdoorEnv(p: Preset) {
+  return OUTDOOR_ENV * (1 - 0.92 * p.stars) * Math.min(1, p.hemi / 0.5);
+}
+
+/** Cut the environment light on everything under `root` (glass keeps its reflections); the materials it cut. */
+export function dimEnvironment(root: THREE.Object3D, k = OUTDOOR_ENV, into = new Set<THREE.MeshStandardMaterial>()) {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const std = m as THREE.MeshStandardMaterial;
-      if (std.isMeshStandardMaterial && !std.transparent) std.envMapIntensity = k;
+      if (std.isMeshStandardMaterial && !std.transparent) {
+        std.envMapIntensity = k;
+        into.add(std);
+      }
     }
   });
+  return into;
 }
 
 /**
