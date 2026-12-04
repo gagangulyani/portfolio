@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { REMINDER_KEY, dayKey, reminderFor, shouldShowToday, type Reminder } from "./stoic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Cloud, CloudLightning, CloudRain, CloudSun, Crosshair, Gamepad2, Hand, Mouse, Moon, Sun, Sunset, Volume2, VolumeX } from "lucide-react";
+import { Cloud, CloudLightning, CloudRain, CloudSun, Crosshair, Gamepad2, Hand, Mouse, Moon, Sun, Sunset, Pause, Play, SkipForward } from "lucide-react";
 import { HUD_KEY, START, hudShown, learn, padKey, promptLabel, showing, type Coach, type PadKey } from "./controls";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
+import { nextSong, onMusic, pauseMusic, playTitle, toggleMusic, type NowPlaying } from "@/lib/music";
 import { PageHead, VIEW_KEY } from "./Layout";
 import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
 import { LIGHT_KEY, readLightMode, readWeatherMode, type House, type View } from "./house/House";
@@ -194,6 +195,8 @@ export function Home() {
   const [heading, setHeading] = useState<string | null>(null);
   const [map, setMap] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [song, setSong] = useState<NowPlaying>(null);
+  useEffect(() => onMusic(setSong), []);
   // the on-screen controls: keycaps on a computer, two sticks on a phone; hidden or shown from the bar
   const [touch] = useState(isTouch);
   const [hud, setHud] = useState(readHud);
@@ -277,12 +280,27 @@ export function Home() {
     return () => cancelAnimationFrame(raf);
   }, [touring]);
 
-  useEffect(() => () => stopBeat(), []);
+  useEffect(
+    () => () => {
+      stopBeat();
+      pauseMusic();
+    },
+    [],
+  );
 
+  // the speakers' beat and the records never play over each other
   const toggleBeat = () => {
     if (isPlaying()) stopBeat();
-    else startBeat();
+    else {
+      pauseMusic();
+      startBeat();
+    }
     setPlaying(isPlaying());
+  };
+  const music = () => {
+    stopBeat();
+    setPlaying(false);
+    void toggleMusic();
   };
 
   const callbacks = {
@@ -290,6 +308,14 @@ export function Home() {
     onSpot: (s: Spot | null) => setCard(s ? { title: s.title, text: s.caption, page: s.page, href: s.href, cta: s.cta } : null),
     onAction: (a: Action, label: string, blurb: string, direct: boolean) => {
       if ("beat" in a) return toggleBeat();
+      if ("play" in a) {
+        stopBeat();
+        setPlaying(false);
+        if (!a.play) return void toggleMusic();
+        void playTitle(a.play);
+        if (a.href) setCard({ title: label, text: `Playing now in the house. ${blurb}`, href: a.href, cta: a.cta ?? "Listen on Spotify" });
+        return;
+      }
       // used on purpose (E, a click while looking, the phone's prompt): go straight there, no card in between
       if (direct && "page" in a) return navigate(a.page);
       if (direct && "href" in a) return void window.open(a.href, "_blank", "noopener,noreferrer");
@@ -444,10 +470,22 @@ export function Home() {
           <button type="button" className="btn btn-line btn-icon" aria-label="Previous stop" onClick={() => { api.current?.stopTour(); api.current?.step(-1); }}>‹</button>
           <button type="button" className="btn btn-line btn-icon" aria-label="Next stop" onClick={() => { api.current?.stopTour(); api.current?.step(1); }}>›</button>
           <button type="button" className="btn btn-line" aria-expanded={map} onClick={() => setMap(!map)}>Rooms</button>
-          <button type="button" className="btn btn-line btn-beat" aria-pressed={playing} aria-label={playing ? "Stop the beat" : "Play a beat"} onClick={toggleBeat}>
-            {playing ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
-            <span className="wide" aria-hidden="true">{playing ? "Stop the beat" : "Play a beat"}</span>
+          <button
+            type="button"
+            className="btn btn-line btn-beat"
+            aria-pressed={!!song?.playing}
+            aria-label={song?.playing ? `Pause ${song.album.tracks[song.index].title}` : "Play Gagan's music"}
+            title={song ? `${song.album.tracks[song.index].title} · ${song.album.album}` : "Gagan's own records"}
+            onClick={music}
+          >
+            {song?.playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+            <span className="wide btn-song" aria-hidden="true">{song ? song.album.tracks[song.index].title : "Play my music"}</span>
           </button>
+          {song && (
+            <button type="button" className="btn btn-line btn-icon" aria-label="Next song" title="Next song" onClick={nextSong}>
+              <SkipForward size={18} aria-hidden="true" />
+            </button>
+          )}
           {!touch && (
             <button type="button" className="btn btn-line btn-icon" aria-label="Hide the cursor: the mouse looks around (Esc to stop)" title="Hide the cursor: the mouse looks around (Esc to stop)" onClick={() => api.current?.lockMouse()}>
               <Crosshair size={18} aria-hidden="true" />

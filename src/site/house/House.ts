@@ -1155,7 +1155,8 @@ export class House {
     }
     if ("note" in h.action) h.action.tap?.();
     this.cb.onAction(h.action, h.label, h.blurb, direct);
-    if ("beat" in h.action) return false; // the record player just plays
+    // the speakers and the record player just play; a sleeve's card has a button, so it gives the mouse back
+    if ("beat" in h.action || ("play" in h.action && !h.action.href)) return false;
     // its card has buttons: give the mouse back to press them
     this.releaseMouse();
     return true;

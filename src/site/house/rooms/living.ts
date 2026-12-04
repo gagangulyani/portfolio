@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { musicPlaying } from "@/lib/music";
 import { model, surface } from "../assets";
 import { makeCredenza, makeLamp, makeSpeaker, makeTurntable } from "../../three/objects";
 import { palette } from "../../three/textures";
@@ -174,13 +175,17 @@ export function buildLiving(ctx: Ctx): Room {
   tt.group.position.set(-5.05, 0.72, -4.68);
   tt.group.scale.setScalar(1.3);
   g.add(tt.group);
-  hot(ctx, tt.group, "Work", "Every job so far, as a tracklist", { page: "/work" });
-  // records leaning at the other end, low enough to keep the wall under the photo clear
+  // the record player plays Gagan's own records: hold to play, hold again to pause
+  hot(ctx, tt.group, "The record player", "Gagan's own records", { play: "" });
+  // records leaning at the other end, low enough to keep the wall under the photo clear: his work so far
+  const crate = new THREE.Group();
   for (let i = 0; i < 6; i++) {
     const c = [palette.brass, palette.paper, ORANGE, palette.felt, "#D9B98A", "#5A2E22"][i];
-    const r = box(0.31, 0.31, 0.006, M.std(c, 0.7), [-6.45 + i * 0.012, 0.88, -4.86 + i * 0.016], g);
+    const r = box(0.31, 0.31, 0.006, M.std(c, 0.7), [-6.45 + i * 0.012, 0.88, -4.86 + i * 0.016], crate);
     r.rotation.x = 0.14;
   }
+  g.add(crate);
+  hot(ctx, crate, "Work", "Every job so far, as a tracklist", { page: "/work" });
   // a small cream vase: the third thing on the credenza
   const vase = model("ceramic-vase", { height: 0.26 });
   vase.position.set(-5.85, 0.72, -4.75);
@@ -372,7 +377,10 @@ export function buildLiving(ctx: Ctx): Room {
     ],
     door: { inside: [-3.3, EYE, 0.5], outside: [-1.7, EYE, 0.5] },
     update: (_t, dt, beat) => {
-      tt.record.rotation.y -= dt * (beat > 0 ? 3.5 : 1.2);
+      // the record turns at 33 while there is music, and the arm swings in onto it; still and parked when quiet
+      const on = beat > 0 || musicPlaying();
+      tt.record.rotation.y -= dt * (on ? 3.5 : 0);
+      tt.arm.rotation.y += ((on ? 0.36 : -0.55) - tt.arm.rotation.y) * Math.min(1, dt * 3);
       woofers.forEach((w, i) => w.scale.setScalar(1 + beat * (i % 2 ? 0.06 : 0.12)));
       if (!reduce) tk.tex.offset.x = (tk.tex.offset.x + dt * 0.012) % 1;
     },

@@ -66,7 +66,7 @@ export function makeTurntable(label = "Work") {
     k.position.set(x, 0.09, 0.15);
     g.add(k);
   });
-  return { group: shadow(g), record };
+  return { group: shadow(g), record, arm };
 }
 
 /** A single vinyl record lying flat (Y up). */

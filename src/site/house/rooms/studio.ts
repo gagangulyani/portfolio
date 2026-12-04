@@ -201,7 +201,8 @@ export function buildStudio(ctx: Ctx): Room {
     disc.rotation.x = Math.PI / 2;
     onWall(sleeve, "w", z, y, -8.94);
     g.add(sleeve);
-    hot(ctx, sleeve, r.title, `${r.kind}, ${r.year}`, { href: r.href, cta: "Listen on Spotify" });
+    // hold to play it in the house (a feature on someone else's record only links out)
+    hot(ctx, sleeve, r.title, `${r.kind}, ${r.year}`, r.kind === "Feature" ? { href: r.href, cta: "Listen on Spotify" } : { play: r.title, href: r.href, cta: "Listen on Spotify" });
   });
   const wrapped = framed("/me/spotify-wrapped.jpg", 0.95, 0.95, lazy, "brass");
   onWall(wrapped, "w", 1.85, UP + 1.65, -8.93);

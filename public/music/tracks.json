@@ -1,0 +1,416 @@
+[
+ {
+  "album": "Chaos Never Ends",
+  "slug": "chaos-never-ends",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "intro (feat. SurrenderToAshu)",
+    "file": "music/audio/chaos-never-ends/01.m4a",
+    "seconds": 43.0
+   },
+   {
+    "n": 2,
+    "title": "evil is lurking (feat. spideyalfred)",
+    "file": "music/audio/chaos-never-ends/02.m4a",
+    "seconds": 124.6
+   },
+   {
+    "n": 3,
+    "title": "hurt",
+    "file": "music/audio/chaos-never-ends/03.m4a",
+    "seconds": 146.1
+   },
+   {
+    "n": 4,
+    "title": "maybe it's not as bad as i think it is",
+    "file": "music/audio/chaos-never-ends/04.m4a",
+    "seconds": 178.1
+   },
+   {
+    "n": 5,
+    "title": "who cares",
+    "file": "music/audio/chaos-never-ends/05.m4a",
+    "seconds": 130.6
+   },
+   {
+    "n": 6,
+    "title": "my friend called for a gali party",
+    "file": "music/audio/chaos-never-ends/06.m4a",
+    "seconds": 88.0
+   },
+   {
+    "n": 7,
+    "title": "a robbery in pajamas (feat. spideyalfred)",
+    "file": "music/audio/chaos-never-ends/07.m4a",
+    "seconds": 133.6
+   },
+   {
+    "n": 8,
+    "title": "red handed",
+    "file": "music/audio/chaos-never-ends/08.m4a",
+    "seconds": 89.1
+   },
+   {
+    "n": 9,
+    "title": "the runaway guy",
+    "file": "music/audio/chaos-never-ends/09.m4a",
+    "seconds": 146.8
+   },
+   {
+    "n": 10,
+    "title": "just casually ruminating now",
+    "file": "music/audio/chaos-never-ends/10.m4a",
+    "seconds": 202.1
+   },
+   {
+    "n": 11,
+    "title": "i need peace (feat. SurrenderToAshu)",
+    "file": "music/audio/chaos-never-ends/11.m4a",
+    "seconds": 166.3
+   },
+   {
+    "n": 12,
+    "title": "i just wanna party",
+    "file": "music/audio/chaos-never-ends/12.m4a",
+    "seconds": 185.1
+   }
+  ]
+ },
+ {
+  "album": "Chaos Theory",
+  "slug": "chaos-theory",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "intro",
+    "file": "music/audio/chaos-theory/01.m4a",
+    "seconds": 20.0
+   },
+   {
+    "n": 2,
+    "title": "depresso espresso (feat. spideyalfred)",
+    "file": "music/audio/chaos-theory/02.m4a",
+    "seconds": 184.0
+   },
+   {
+    "n": 3,
+    "title": "chicken soup (feat. spideyalfred)",
+    "file": "music/audio/chaos-theory/03.m4a",
+    "seconds": 165.4
+   },
+   {
+    "n": 4,
+    "title": "khujli",
+    "file": "music/audio/chaos-theory/04.m4a",
+    "seconds": 185.6
+   },
+   {
+    "n": 5,
+    "title": "reflection (feat. spideyalfred & Ashutosh Rawat)",
+    "file": "music/audio/chaos-theory/05.m4a",
+    "seconds": 153.7
+   },
+   {
+    "n": 6,
+    "title": "abcDeath (interlude) (feat. spideyalfred)",
+    "file": "music/audio/chaos-theory/06.m4a",
+    "seconds": 77.3
+   },
+   {
+    "n": 7,
+    "title": "underground happiness",
+    "file": "music/audio/chaos-theory/07.m4a",
+    "seconds": 172.4
+   },
+   {
+    "n": 8,
+    "title": "fly (feat. spideyalfred)",
+    "file": "music/audio/chaos-theory/08.m4a",
+    "seconds": 103.5
+   },
+   {
+    "n": 9,
+    "title": "a day in heaven (feat. spideyalfred)",
+    "file": "music/audio/chaos-theory/09.m4a",
+    "seconds": 171.0
+   },
+   {
+    "n": 10,
+    "title": "school boy (feat. spideyalfred & KrishnaGupta)",
+    "file": "music/audio/chaos-theory/10.m4a",
+    "seconds": 187.5
+   },
+   {
+    "n": 11,
+    "title": "plz don't go",
+    "file": "music/audio/chaos-theory/11.m4a",
+    "seconds": 170.0
+   },
+   {
+    "n": 12,
+    "title": "feeling emo: ttyl (feat. Yoshi the Exile)",
+    "file": "music/audio/chaos-theory/12.m4a",
+    "seconds": 96.8
+   }
+  ]
+ },
+ {
+  "album": "Drama: Books and Screen (Remix)",
+  "slug": "drama-books-and-screen-remix",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Drama: Books and Screen (Gagan Deep Singh Remix)",
+    "file": "music/audio/drama-books-and-screen-remix/01.m4a",
+    "seconds": 147.6
+   }
+  ]
+ },
+ {
+  "album": "Dream",
+  "slug": "dream",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Dream",
+    "file": "music/audio/dream/01.m4a",
+    "seconds": 163.2
+   }
+  ]
+ },
+ {
+  "album": "Finding Happiness",
+  "slug": "finding-happiness",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Finding Happiness",
+    "file": "music/audio/finding-happiness/01.m4a",
+    "seconds": 176.1
+   }
+  ]
+ },
+ {
+  "album": "Hope",
+  "slug": "hope",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Hope",
+    "file": "music/audio/hope/01.m4a",
+    "seconds": 141.0
+   }
+  ]
+ },
+ {
+  "album": "Khud ki Talash (feat. Ashutosh Rawat)",
+  "slug": "khud-ki-talash-feat-ashutosh-rawat",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Khud ki Talash (feat. Ashutosh Rawat)",
+    "file": "music/audio/khud-ki-talash-feat-ashutosh-rawat/01.m4a",
+    "seconds": 180.7
+   }
+  ]
+ },
+ {
+  "album": "Nostalgia (feat. Avin)",
+  "slug": "nostalgia-feat-avin",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Nostalgia (feat. Avin)",
+    "file": "music/audio/nostalgia-feat-avin/01.m4a",
+    "seconds": 183.1
+   }
+  ]
+ },
+ {
+  "album": "Rise And Fall",
+  "slug": "rise-and-fall",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Rise And Fall",
+    "file": "music/audio/rise-and-fall/01.m4a",
+    "seconds": 128.4
+   }
+  ]
+ },
+ {
+  "album": "Suffocating",
+  "slug": "suffocating",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Suffocating",
+    "file": "music/audio/suffocating/01.m4a",
+    "seconds": 154.2
+   }
+  ]
+ },
+ {
+  "album": "Sunday (feat. Dr. Chaitanya Vashistha)",
+  "slug": "sunday-feat-dr-chaitanya-vashistha",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "Sunday (feat. Dr. Chaitanya Vashistha)",
+    "file": "music/audio/sunday-feat-dr-chaitanya-vashistha/01.m4a",
+    "seconds": 105.6
+   }
+  ]
+ },
+ {
+  "album": "i saw magic and kept it",
+  "slug": "i-saw-magic-and-kept-it",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "a realm of magic",
+    "file": "music/audio/i-saw-magic-and-kept-it/01.m4a",
+    "seconds": 136.0
+   },
+   {
+    "n": 2,
+    "title": "am i dreaming?",
+    "file": "music/audio/i-saw-magic-and-kept-it/02.m4a",
+    "seconds": 246.4
+   },
+   {
+    "n": 3,
+    "title": "hope (re-imagined)",
+    "file": "music/audio/i-saw-magic-and-kept-it/03.m4a",
+    "seconds": 169.9
+   },
+   {
+    "n": 4,
+    "title": "the magic in you",
+    "file": "music/audio/i-saw-magic-and-kept-it/04.m4a",
+    "seconds": 164.1
+   },
+   {
+    "n": 5,
+    "title": "that one fine evening (feat. spideyalfred)",
+    "file": "music/audio/i-saw-magic-and-kept-it/05.m4a",
+    "seconds": 96.0
+   },
+   {
+    "n": 6,
+    "title": "life is love: love is life: and all that jazz",
+    "file": "music/audio/i-saw-magic-and-kept-it/06.m4a",
+    "seconds": 115.2
+   },
+   {
+    "n": 7,
+    "title": "straight outta memory lane",
+    "file": "music/audio/i-saw-magic-and-kept-it/07.m4a",
+    "seconds": 128.0
+   },
+   {
+    "n": 8,
+    "title": "a message from a point of no return",
+    "file": "music/audio/i-saw-magic-and-kept-it/08.m4a",
+    "seconds": 105.4
+   },
+   {
+    "n": 9,
+    "title": "tell me that you love me cus i want it so bad",
+    "file": "music/audio/i-saw-magic-and-kept-it/09.m4a",
+    "seconds": 204.8
+   }
+  ]
+ },
+ {
+  "album": "i'm sensitive",
+  "slug": "i-m-sensitive",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "evenings in the park",
+    "file": "music/audio/i-m-sensitive/01.m4a",
+    "seconds": 137.6
+   },
+   {
+    "n": 2,
+    "title": "tea and buiscuits",
+    "file": "music/audio/i-m-sensitive/02.m4a",
+    "seconds": 128.0
+   },
+   {
+    "n": 3,
+    "title": "idk who i'm anymore",
+    "file": "music/audio/i-m-sensitive/03.m4a",
+    "seconds": 193.9
+   },
+   {
+    "n": 4,
+    "title": "rainy day it is",
+    "file": "music/audio/i-m-sensitive/04.m4a",
+    "seconds": 186.0
+   },
+   {
+    "n": 5,
+    "title": "i'm sensitive",
+    "file": "music/audio/i-m-sensitive/05.m4a",
+    "seconds": 208.0
+   },
+   {
+    "n": 6,
+    "title": "stranger nights (interlude)",
+    "file": "music/audio/i-m-sensitive/06.m4a",
+    "seconds": 115.2
+   },
+   {
+    "n": 7,
+    "title": "a sad winter day",
+    "file": "music/audio/i-m-sensitive/07.m4a",
+    "seconds": 182.4
+   },
+   {
+    "n": 8,
+    "title": "alot is going on in my head",
+    "file": "music/audio/i-m-sensitive/08.m4a",
+    "seconds": 160.0
+   },
+   {
+    "n": 9,
+    "title": "the end of college days",
+    "file": "music/audio/i-m-sensitive/09.m4a",
+    "seconds": 96.1
+   },
+   {
+    "n": 10,
+    "title": "i cannot give up",
+    "file": "music/audio/i-m-sensitive/10.m4a",
+    "seconds": 130.7
+   },
+   {
+    "n": 11,
+    "title": "gonna relax now",
+    "file": "music/audio/i-m-sensitive/11.m4a",
+    "seconds": 116.0
+   },
+   {
+    "n": 12,
+    "title": "there is still hope",
+    "file": "music/audio/i-m-sensitive/12.m4a",
+    "seconds": 73.5
+   }
+  ]
+ },
+ {
+  "album": "why do i even try...",
+  "slug": "why-do-i-even-try",
+  "tracks": [
+   {
+    "n": 1,
+    "title": "why do i even try...",
+    "file": "music/audio/why-do-i-even-try/01.m4a",
+    "seconds": 154.0
+   }
+  ]
+ }
+]
