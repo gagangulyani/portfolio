@@ -478,10 +478,6 @@ const floors: { name: string; rooms: { id: RoomId; name: string; spot: string }[
     ],
   },
   {
-    name: "Outside",
-    rooms: [{ id: "stoa", name: "The Stoa, up the mountain", spot: "stoa" }],
-  },
-  {
     name: "Downstairs",
     rooms: [
       { id: "contact", name: "Say hi", spot: "contact" },
@@ -489,6 +485,10 @@ const floors: { name: string; rooms: { id: RoomId; name: string; spot: string }[
       { id: "hall", name: "Hallway", spot: "hall" },
       { id: "work", name: "Workroom", spot: "work" },
     ],
+  },
+  {
+    name: "Outside",
+    rooms: [{ id: "stoa", name: "The Stoa, up the mountain", spot: "stoa" }],
   },
 ];
 
