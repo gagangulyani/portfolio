@@ -44,7 +44,9 @@ const smooth = (a: number, b: number, x: number) => {
 export function northHeight(x: number, z: number) {
   // the foot of the mountain wanders, a ragged line of fallen rock, not a ruled edge; straight only where the
   // trail starts
-  const ragged = (noise(x * 0.05 + 3, 1.7) - 0.5) * 16 * smooth(6, 18, Math.abs(x + 10)) * (1 - smooth(3, 10, FOOT - z));
+  // away from the trail (x -14..12) the foot steps back by a varying 0-12 m, so it wanders instead of ruling a line
+  const away = x > 0 ? smooth(12, 22, x) : smooth(14, 24, -x);
+  const ragged = -(0.15 + 0.85 * noise(x * 0.045 + 3, 1.7)) * 12 * away * (1 - smooth(3, 14, FOOT - z));
   const u = FOOT - z + Math.min(0, ragged);
   // south of the foot the valley is level, but for the bank the first flight is built up on
   if (u <= 0) return trailGap(x, z) < 6 ? Math.max(0, trailGround(x, z, 0)) : 0;
@@ -306,7 +308,7 @@ export function buildMountains(): Side {
     rock.customProgramCacheKey = () => key() + "|trail-cut";
   }
   // the rock photo is too dark to carry colour: its bumps stay, the paint (grass, rock, snow) is the colour
-  const ng = grid(-140, 140, -190, FOOT + 5, 2.5, northHeight, { x0: -16, x1: 16, z0: -67, z1: FOOT + 5, fine: 0.4 });
+  const ng = grid(-140, 140, -190, FOOT + 5, 2.5, northHeight, { x0: -60, x1: 60, z0: -67, z1: FOOT + 5, fine: 0.45 });
   // the same country as the far ranges: forest low on its flanks, grey rock above
   paint(ng, 92, NEAR, 34);
   const near = new THREE.Mesh(ng, rock);
