@@ -68,12 +68,13 @@ export const REMINDER_KEY = "house-reminder-day";
 /** A bay of the Stoa on the north mountain: a philosopher, in order of time, and one line in a public-domain translation. */
 export type StoaBay = { author: string; years: string; text: string; work: string; translator: string };
 
-// Zeno's line is from R. D. Hicks's Diogenes Laertius (Loeb, 1925; Wikisource, "Lives of the Eminent Philosophers/
+// Zeno's and Chrysippus's lines are from R. D. Hicks's Diogenes Laertius (Loeb, 1925; Wikisource, "Lives of the Eminent Philosophers/
 // Book VII"), Cleanthes' verse as Epictetus quotes it in Thomas W. Higginson's Enchiridion 53 (1865; Gutenberg #45109),
 // Seneca's from Gummere's Letter 2 (Wikisource); Epictetus and Marcus Aurelius are George Long's, as above.
 export const STOA_BAYS: StoaBay[] = [
   { author: "Zeno of Citium", years: "c. 334–262 BC", text: "The reason why we have two ears and only one mouth is that we may listen the more and talk the less.", work: "Diogenes Laertius, Lives of Eminent Philosophers VII.23", translator: "R. D. Hicks" },
   { author: "Cleanthes", years: "c. 330–230 BC", text: "Conduct me, Zeus, and thou, O Destiny, / Wherever your decrees have fixed my lot. / I follow cheerfully; and, did I not, / Wicked and wretched, I must follow still.", work: "quoted in Epictetus, Enchiridion 53", translator: "Thomas W. Higginson" },
+  { author: "Chrysippus", years: "c. 279–206 BC", text: "If I had followed the multitude, I should not have studied philosophy.", work: "Diogenes Laertius, Lives of Eminent Philosophers VII.182", translator: "R. D. Hicks" },
   { author: "Seneca", years: "c. 4 BC–AD 65", text: "It is not the man who has too little, but the man who craves more, that is poor.", work: "Moral Letters to Lucilius, Letter 2", translator: "Richard M. Gummere" },
   { author: "Epictetus", years: "c. AD 50–135", text: byId("opinions").text, work: byId("opinions").work, translator: "George Long" },
   { author: "Marcus Aurelius", years: "AD 121–180", text: byId("change").text, work: byId("change").work, translator: "George Long" },

@@ -48,8 +48,8 @@ describe("stoic reminders", () => {
 });
 
 describe("the Stoa's bays", () => {
-  it("run in order of time, with Cleanthes after Zeno", () => {
-    expect(STOA_BAYS.map((b) => b.author)).toEqual(["Zeno of Citium", "Cleanthes", "Seneca", "Epictetus", "Marcus Aurelius"]);
+  it("run in order of time, with Cleanthes and Chrysippus after Zeno", () => {
+    expect(STOA_BAYS.map((b) => b.author)).toEqual(["Zeno of Citium", "Cleanthes", "Chrysippus", "Seneca", "Epictetus", "Marcus Aurelius"]);
   });
   it("each have a herm to stand at", () => {
     expect(STOA.herms).toHaveLength(STOA_BAYS.length);

@@ -225,7 +225,7 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
     hot(ctx, bay, b.author, `“${b.text}” ${b.work}, translated by ${b.translator}. (${b.years})`, { note: true });
   });
   // lanterns on the back wall between the bays
-  for (const x of [-9, -3, 3, 9]) {
+  for (const x of [-10, -5, 0, 5, 10]) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.18), glow.glass);
     l.position.set(x, Y + 2.6, STOA.back + 0.12);
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), metal);
