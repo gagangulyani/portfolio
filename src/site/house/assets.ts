@@ -25,6 +25,8 @@ export type SurfaceOpts = {
   tile?: number;
   roughness?: number;
   normal?: number;
+  /** only the bumps and the roughness: the colour comes from `color` (or vertex colours), not the photo */
+  bumpsOnly?: boolean;
 };
 
 const MAPS = ["diff", "nor", "rough"] as const;
@@ -110,9 +112,9 @@ export class Assets {
   surface(name: string, o: SurfaceOpts = {}): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ color: o.color ?? "#ffffff", roughness: o.roughness ?? 1 });
     m.name = `surface:${name}`;
-    m.userData.surface = `${name}|${o.tile ?? 1}|${o.normal ?? 1}`;
+    m.userData.surface = `${name}|${o.tile ?? 1}|${o.normal ?? 1}${o.bumpsOnly ? "|bumps" : ""}`;
     const repeat = 1 / (o.tile ?? 1);
-    MAPS.forEach((k) =>
+    MAPS.filter((k) => !(o.bumpsOnly && k === "diff")).forEach((k) =>
       this.request(async () => {
         const src = await this.fetch(`${this.base}tex/${name}_${k}.webp`, (u) =>
           this.loader.texture(u).then((t) => (this.small(t), t)),

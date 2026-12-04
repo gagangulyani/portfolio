@@ -3,6 +3,7 @@ import { instances, surface, uvMetres, uvTimes } from "../assets";
 import { hedgeMaterial, impostorMesh, jacaranda } from "../impostor";
 import type { V3 } from "../kit";
 import type { Preset } from "../daylight";
+import { TREES } from "../outdoor";
 
 // Around the house: a lawn, trees beyond the walls, the garden behind the glass room, and stars.
 
@@ -22,8 +23,8 @@ function block(w: number, h: number, d: number, mat: THREE.Material, x: number, 
 
 /**
  * The garden beyond the glass room's north wall (x -2.5..2.5, z -9): a roofed cedar deck, a stone basin, stepping
- * stones to a gap in a low hedge, flowers, and two small trees that frame the storm straight north without covering it.
- * Everything here stays under eye height in the middle, so the storm on the horizon is always in full view.
+ * stones to a gap in a low hedge, flowers, and two small trees that frame the mountain straight north without
+ * covering it. Everything here stays under eye height in the middle, so the peak and the Stoa stay in view.
  */
 function northGarden(r: () => number) {
   const g = new THREE.Group();
@@ -107,19 +108,14 @@ export function buildOutside() {
 
   // trees beyond the north, east and west walls, and the two small ones framing the garden's view north:
   // jacarandas, as baked cards (one draw call), each its own height and turned its own way
-  const treeAt: V3[] = (
-    [
-      [-14, -9.5], [-6, -13.5], [6, -13], [11, -11.5], [-12.5, -6], [-12, 0], [-12.5, 5], [12.5, -5], [12, 1], [12.5, 6], [-9, 9], [9, 9.5],
-      [-4.6, -12.6], [4.4, -13.2],
-    ] as [number, number][]
-  ).map(([x, z]) => [x, 0, z]);
+  const treeAt: V3[] = TREES.map(([x, z]) => [x, 0, z]);
   const tall = treeAt.map((_, i) => (i >= 12 ? 0.22 + r() * 0.03 : 0.28 + r() * 0.1));
   group.add(impostorMesh(jacaranda(), treeAt, tall, treeAt.map(() => r() * Math.PI * 2)));
 
   group.add(northGarden(rng(11)));
 
-  // stars: a calm, sparse field. Brightness falls off like a power law (many faint, a few bright), they fade
-  // toward the horizon (below about 12°), and there are none where the storm cloud covers the north sky
+  // stars: a calm, sparse field. Brightness falls off like a power law (many faint, a few bright), and they fade
+  // toward the horizon (below about 12°). Far out past the mountains; the house keeps them round you
   const n = 450;
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
@@ -130,9 +126,8 @@ export function buildOutside() {
   for (let i = 0; i < n; i++) {
     const a = r() * Math.PI * 2, el = Math.asin(r()); // uniform over the dome
     const d = [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)];
-    pos.set(d.map((v) => v * 85), i * 3);
-    const storm = smooth(0.1, -0.6, d[2]) * (1 - smooth(0.5, 0.8, d[1])); // the sky shader's storm cover
-    const k = Math.pow(r(), 4) * smooth(0.05, 0.21, d[1]) * (1 - storm);
+    pos.set(d.map((v) => v * 700), i * 3);
+    const k = Math.pow(r(), 4) * smooth(0.05, 0.21, d[1]);
     col.set([k, k, k * 1.05], i * 3);
   }
   const starGeo = new THREE.BufferGeometry();
@@ -140,12 +135,14 @@ export function buildOutside() {
   starGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   const starMat = new THREE.PointsMaterial({ vertexColors: true, size: 1.2, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const stars = new THREE.Points(starGeo, starMat);
+  stars.frustumCulled = false;
   group.add(stars);
 
   group.traverse((o) => (o.raycast = () => {}));
 
   return {
     group,
+    stars,
     onPreset(pr: Preset) {
       starMat.opacity = pr.stars;
       stars.visible = pr.stars > 0.01;

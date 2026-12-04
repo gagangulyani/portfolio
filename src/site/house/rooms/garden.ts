@@ -6,7 +6,7 @@ import { EYE, ROOMS } from "../plan";
 import { hot, addDoor, dressOpenings, type Ctx, type Room, type Action } from "./shared";
 
 // ---------------- contact: say hi ----------------
-// The engawa: a glass room on the seam between the calm garden and the storm beyond it. Two chairs face the glass,
+// The engawa: a glass room on the seam between the calm garden and the mountains beyond it. Two chairs face the glass,
 // the view is the art, plants inside the glass pull the garden in, and the lamps stay low so the outside light rules.
 
 const leafMat = (c: string) => M.std(c, 0.8);
@@ -42,7 +42,7 @@ export function buildGarden(ctx: Ctx): Room {
   const cedar = M.std("#a37b55", 0.8);
   for (let x = R.x0 + 0.4; x < R.x1 - 0.2; x += 0.6) box(0.07, 0.08, D - 0.12, cedar, [x, R.h - 0.04, (R.z0 + R.z1) / 2], g);
 
-  // slim black mullions: the north glass in three panes, the middle one framing the storm; one on each side wall
+  // slim black mullions: the north glass in three panes, the middle one framing the mountain; one on each side wall
   const frame = M.std("#16191c", 0.5, 0.3);
   [-1.5, 1.5].forEach((x) => box(0.035, 2.4, 0.06, frame, [x, 1.5, R.z0 + 0.03], g));
   [R.x0 + 0.03, R.x1 - 0.03].forEach((x) => box(0.06, 2.4, 0.035, frame, [x, 1.5, -7], g));
@@ -112,7 +112,7 @@ export function buildGarden(ctx: Ctx): Room {
   const bw = 2 * cw + 3 * gap, bh = 3 * chh + 4 * gap;
   const board = new THREE.Group();
   const oak = M.std("#9c7a55", 0.7);
-  const by = 0.4 + bh / 2; // middle of the board; its top stays under 1.4 m, below the storm on the horizon
+  const by = 0.4 + bh / 2; // middle of the board; its top stays under 1.4 m, below the mountain on the horizon
   box(bw, bh, 0.03, M.std("#ece3d1", 0.95), [0, by, 0], board);
   box(bw + 0.08, 0.04, 0.05, oak, [0, by + bh / 2 + 0.02, 0], board);
   box(bw + 0.08, 0.04, 0.05, oak, [0, by - bh / 2 - 0.02, 0], board);

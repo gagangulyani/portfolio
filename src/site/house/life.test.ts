@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SWELLS, beamAngle, gust, sway, wind, lightning, loopPath, pulse, scheduler, strikesBetween, swell, wave } from "./life";
+import { gust, sway, wind, lightning, loopPath, pulse, scheduler, strikesBetween } from "./life";
 import type { V3 } from "./kit";
 
 const centre: V3 = [0, 0, 30];
@@ -61,31 +61,6 @@ describe("scheduler", () => {
   });
 });
 
-describe("swell", () => {
-  it("moves each crest at the deep-water speed g·T/2π (12.5 m/s for the 8 s swell)", () => {
-    const w = SWELLS[0];
-    expect(w.T).toBe(8);
-    const [dx, dz] = w.dir;
-    // highest point along the wave's direction, near the origin, at time t
-    const crest = (t: number, from: number) => {
-      let best = from, hi = -Infinity;
-      for (let s = from; s < from + 40; s += 0.01) {
-        const h = wave(w, dx * s, dz * s, t);
-        if (h > hi) [hi, best] = [h, s];
-      }
-      return best;
-    };
-    const a = crest(0, -20);
-    const b = crest(1, a); // the same crest, one second on
-    expect(b - a).toBeCloseTo((9.81 * 8) / (2 * Math.PI), 0);
-    expect(Math.abs(b - a - 12.49)).toBeLessThan(0.3);
-  });
-
-  it("stays within 0.9 m", () => {
-    for (let x = -60; x <= 60; x += 3.7) for (let z = -160; z <= -14; z += 4.1) for (let t = 0; t < 30; t += 1.3) expect(Math.abs(swell(x, z, t))).toBeLessThanOrEqual(0.9);
-  });
-});
-
 describe("lightning", () => {
   it("never flashes for reduced motion", () => {
     for (let t = 0; t < 600; t += 0.05) expect(lightning(t, true, true)).toBe(0);
@@ -124,13 +99,6 @@ describe("lightning", () => {
       peak = Math.max(peak, v);
     }
     expect(peak).toBeGreaterThan(0.8);
-  });
-});
-
-describe("beamAngle", () => {
-  it("turns once every 10 s at a steady speed", () => {
-    expect(beamAngle(10)).toBeCloseTo(beamAngle(0));
-    expect(beamAngle(2.5)).toBeCloseTo(Math.PI / 2);
   });
 });
 

@@ -69,3 +69,17 @@ export function verbFor(a: Action): string {
 export function promptLabel(a: Action, label: string, pages: { path: string; title: string }[]) {
   return ("page" in a && pages.find((p) => p.path === a.page)?.title) || label;
 }
+
+/** Seconds E (or the phone's action button) must be held to open what the dot is on. */
+export const HOLD = 0.6;
+export type Hold = { progress: number; fired: boolean };
+/**
+ * One frame of holding to open: while held the ring fills over HOLD seconds and fires once when full; let go and it
+ * drains back twice as fast. `fresh` (a new target under the dot) starts it again from empty.
+ */
+export function holdStep(s: Hold, dt: number, holding: boolean, fresh = false): Hold {
+  const p = fresh ? 0 : s.progress;
+  if (!holding) return { progress: Math.max(0, p - (2 * dt) / HOLD), fired: false };
+  const next = Math.min(1, p + dt / HOLD);
+  return { progress: next, fired: p < 1 && next >= 1 };
+}

@@ -1,5 +1,6 @@
 import { links } from "../../content";
 import { EYE, UP } from "../plan";
+import { LEDGE_Y } from "../outdoor";
 import { deg, type Ctx, type Room, type RoomId, type Spot } from "./shared";
 import { buildHall } from "./hall";
 import { buildLiving } from "./living";
@@ -30,6 +31,7 @@ export const spots: Spot[] = [
   { id: "mosh", room: "mosh", pos: [3.5, UP + EYE, 2.0], yaw: deg(-28), pitch: deg(2), title: "The pit", caption: "MoshGrid: find your friends in the crowd, even when the network dies.", href: links.moshgrid, cta: "Open MoshGrid" },
   { id: "mosh-phones", room: "mosh", pos: [5.75, UP + 1.5, -0.6], yaw: 0, pitch: deg(4), title: "MoshGrid, up close", caption: "Real screens from the app: find a friend, chat with your crew, call for help.", href: links.moshgrid, cta: "Open MoshGrid" },
   { id: "contact", room: "contact", pos: [0, EYE, -5.6], yaw: 0, pitch: deg(2), title: "Say hi", caption: "Write to me about product, side projects, meetups, or which gig you’re going to next. Or book a call.", href: links.email, cta: "Email me" },
+  { id: "stoa", room: "stoa", pos: [0, LEDGE_Y + EYE, -68.2], yaw: deg(8), pitch: deg(6), title: "The Stoa", caption: "Up the mountain, past the river: a porch for the Stoic philosophers, one bay each. Hold E at a bay to read its line." },
 ];
 
 

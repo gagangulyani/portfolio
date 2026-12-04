@@ -9,14 +9,21 @@ import { isPlaying, secondsSinceKick } from "@/lib/beat";
 import { buildHouse, entry, spots, stairs, type Action, type Hot, type LightDef, type LiveScreen, type Room, type RoomId, type Spot, type Ctx } from "./rooms";
 import { photoOwner, photos, tickPhotos, type PhotoOwner, type V3 } from "./kit";
 import { EYE, STAIRS, UP, floorAt, inRect, roomAt, safeStart, standsIn } from "./plan";
+import { inHouse, spineRoute, type P3 } from "./outdoor";
 import { roomsShown, Sharpness, doorGoal, fovFor, phoneSpot, reducedJump, stopAt } from "./view";
-import { Daylight, castsShadow, dimEnvironment, lampLevel, presetFor, type LightMode, type Preset } from "./daylight";
+import { Daylight, castsShadow, dimEnvironment, lampLevel, type LightMode, type Preset, type SkyState } from "./daylight";
+import { WEATHER_KEY, readWeather, type WeatherMode } from "./sky/weather";
 import { buildOutside } from "./rooms/outside";
-import { buildCalm, type Side } from "./rooms/calm";
-import { buildStorm } from "./rooms/storm";
+import { buildCalm, gusts, type Side } from "./rooms/calm";
+import { buildMountains } from "./rooms/mountains";
+import { buildRiver } from "./rooms/river";
+import { buildGrounds } from "./rooms/grounds";
+import { buildStoa } from "./rooms/stoa";
+import { buildRain } from "./rooms/rain";
+import { waterLook } from "./water";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
-import { RUN, inReach, mouseLook, stickLook, verbFor } from "../controls";
+import { RUN, holdStep, inReach, mouseLook, stickLook, verbFor, type Hold } from "../controls";
 
 /** Seen from the porch, the hall or a window you can stand at: loaded before the house shows. */
 const ALWAYS = ["outside", "skin", "hall", "landing", "living", "work"];
@@ -44,6 +51,8 @@ type Callbacks = {
   onAim?: (a: { verb: string; label: string; action: Action } | null) => void;
   /** the mouse was taken (game-style look) or given back (Esc) */
   onLock?: (locked: boolean) => void;
+  /** holding E (or the phone's action button) to open: how full the ring is, 0..1 */
+  onHold?: (progress: number) => void;
 };
 
 /** Seconds the tour waits at each stop. */
@@ -51,6 +60,15 @@ const DWELL = 7;
 export type View = { pos: V3; yaw: number; pitch: number; room: RoomId };
 
 export const LIGHT_KEY = "house-light";
+/** The weather the visitor picked (or ?weather= for checks), else the loop. */
+export function readWeatherMode(): WeatherMode {
+  try {
+    return readWeather(new URLSearchParams(window.location.search).get("weather") ?? localStorage.getItem(WEATHER_KEY));
+  } catch {
+    return "auto";
+  }
+}
+
 export function readLightMode(): LightMode {
   try {
     const v = localStorage.getItem(LIGHT_KEY);
@@ -80,7 +98,7 @@ export class House {
   private cssScene = new THREE.Scene();
   private live: (LiveScreen & { frame: HTMLIFrameElement; loaded: boolean }) | null = null;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 150);
+  private camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   private sharp = new Sharpness(window.devicePixelRatio || 1);
   private rooms: Room[];
   private hots: Hot[] = [];
@@ -132,7 +150,7 @@ export class House {
   private cutTo: THREE.Vector3 | null = null;
   /** a gated room's outside windows, curtained, drawn while the room itself is not */
   private blinds = new Map<RoomId, THREE.Group>();
-  private entered = new Set<RoomId>(["hall", "living", "work", "landing"]);
+  private entered = new Set<RoomId>(["hall", "living", "work", "landing", "stoa"]);
   private loadingSaid: string | null = null;
   private room: RoomId = "hall";
 
@@ -182,12 +200,43 @@ export class House {
     // the visitor's saved choice (or ?light= for checks) applies at once, with no fade
     const asked = new URLSearchParams(window.location.search).get("light") ?? readLightMode();
     this.lightMode = asked === "morning" || asked === "golden" || asked === "night" ? asked : "auto";
-    this.daylight = new Daylight(this.scene, r, presetFor(this.lightMode, new Date()));
+    this.daylight = new Daylight(this.scene, r, this.lightMode, readWeatherMode());
     const assets = houseAssets();
     const outside = assets.scope("outside", () => buildOutside());
     this.scene.add(outside.group);
     this.daylight.onChange((p) => outside.onPreset(p));
-    this.sides = assets.scope("outside", () => [buildCalm(this.reduce), buildStorm(this.reduce, this.daylight)]);
+    this.stars = outside.stars;
+    // outside: the meadow and the lake, the mountains, the river, the grounds and their lights, the trail and the Stoa
+    const ctx: Ctx = { hots: this.hots, windows: [] };
+    const phone = window.matchMedia?.("(pointer: coarse)").matches;
+    // a computer's water shows the scene in a half-size mirror; a phone's shows the sky's colours only
+    const mirror = phone ? null : { width: 1024, height: 576 };
+    const look = this.water;
+    const grounds = assets.scope("outside", () => buildGrounds());
+    const stoa = assets.scope("outside", () => buildStoa(ctx));
+    this.river = assets.scope("outside", () => buildRiver(look, this.reduce, mirror));
+    this.sides = assets.scope("outside", () => [buildCalm(this.reduce, look, mirror), buildMountains(), this.river, grounds, stoa]);
+    this.outLamps = [...grounds.lights, ...stoa.lights];
+    this.stoaGroup = stoa.group;
+    this.rain = buildRain(!!phone);
+    this.scene.add(this.rain.object);
+    this.daylight.onChange((p) => {
+      const u = look;
+      u.sunDir.value.set(...p.sunDir).normalize();
+      u.sunColor.value.set(p.sunColor);
+      u.sunK.value = Math.min(1.4, p.sun / 2.6);
+      u.skyTop.value.set(p.skyTop);
+      u.skyHorizon.value.set(p.skyHorizon);
+      u.light.value = Math.min(1.2, 0.25 + p.hemi * 0.9 + p.sun * Math.max(0, p.sunDir[1]) * 0.25);
+      this.rain.tint(new THREE.Color(p.skyHorizon).lerp(new THREE.Color("#c9d1da"), 0.5));
+      // rain and cloud close the distance in
+      const w = this.daylight.weather;
+      const fog = this.scene.fog as THREE.Fog | null;
+      if (fog) {
+        fog.near = 60 - 40 * w.rain;
+        fog.far = 520 - 330 * Math.max(w.rain, (w.cover - 0.6) * 0.8);
+      }
+    });
     // the outside of the house: never culled with a room, so the house is whole from everywhere
     const facade = assets.scope("skin", () => buildFacade(GATED));
     this.scene.add(facade.group);
@@ -195,15 +244,14 @@ export class House {
     facade.blinds.forEach((b) => this.scene.add(b));
     this.blinds = facade.blinds;
     this.daylight.onChange((p) => facade.onPreset(p));
-    // haze in the horizon colour: far layers fade and feel quiet; rooms are all closer than 30 m
-    this.scene.fog = new THREE.Fog("#000", 30, 140);
+    // haze in the horizon colour: the valley and the far mountains fade and feel quiet; rooms are all closer than 30 m
+    this.scene.fog = new THREE.Fog("#000", 60, 520);
     this.daylight.onChange((p) => (this.scene.fog as THREE.Fog).color.set(p.skyHorizon));
     this.sides.forEach((side) => {
       this.scene.add(side.group);
       this.daylight.onChange((p) => side.onPreset(p));
     });
 
-    const ctx: Ctx = { hots: this.hots, windows: [] };
     this.rooms = buildHouse(ctx);
     photos.owner = photos.plain;
     ctx.windows.forEach((w) => this.daylight.addWindow(w));
@@ -250,7 +298,15 @@ export class House {
     const dim = () => outdoors.forEach((g) => dimEnvironment(g));
     dim();
     void Promise.all([assets.ready("outside"), assets.ready("skin")]).then(dim);
-    this.hitTargets = this.rooms.map((r) => r.group);
+    // the house's outside walls stop the dot from reaching through them; the Stoa and the marker take taps
+    this.hitTargets = [...this.rooms.map((r) => r.group), facade.group, this.stoaGroup];
+    // what the water's mirror shows (layer 1): the house's outside, the trees, and the lights
+    [facade.group, outside.group].forEach((g) => g.traverse((o) => o.layers.enable(1)));
+    this.pool.forEach((l) => l.layers.enable(1));
+    this.scene.traverse((o) => {
+      const ref = o as THREE.Mesh & { isReflector?: boolean; getReflectionCamera?: (c: THREE.Camera) => THREE.Camera };
+      if (ref.isReflector && ref.getReflectionCamera) ref.getReflectionCamera(this.camera).layers.set(1);
+    });
 
     // photos are uploaded the moment they decode; phones keep them smaller
     const groundFloor = this.queuePhotos();
@@ -339,6 +395,16 @@ export class House {
   private daylight: Daylight;
   private lightMode: LightMode = "auto";
   private sides: Side[] = [];
+  private river!: ReturnType<typeof buildRiver>;
+  private rain!: ReturnType<typeof buildRain>;
+  private water = waterLook();
+  private outLamps: LightDef[] = [];
+  private stoaGroup!: THREE.Object3D;
+  private stars: THREE.Object3D | null = null;
+  /** holding E or the phone's action button */
+  private holding = false;
+  private hold: Hold = { progress: 0, fired: false };
+  private holdOn: Hot | null = null;
   private porch: LightDef;
   private litKey = "";
 
@@ -386,10 +452,10 @@ export class House {
       this.shadowKey = shown;
       this.renderer.shadowMap.needsUpdate = true;
     }
-    const key = [...show].sort().join() + Math.round(this.pos.x) + Math.round(this.pos.z) + Math.round(this.pos.y);
+    const key = [...show].sort().join() + Math.round(this.pos.x) + "," + Math.round(this.pos.z) + "," + Math.round(this.pos.y);
     if (key === this.litKey) return;
     this.litKey = key;
-    const cands: LightDef[] = [this.porch];
+    const cands: LightDef[] = [this.porch, ...this.outLamps];
     this.rooms.forEach((r) => r.group.visible && cands.push(...r.lights));
     const here = this.pos;
     const w = (l: LightDef) => {
@@ -454,11 +520,14 @@ export class House {
       this.sides.forEach((side) => side.update(t, 0.1));
       check();
     }
-    (["morning", "golden", "night"] as const).forEach((n) => {
-      this.daylight.set(n, true);
-      check();
-    });
-    this.daylight.set(presetFor(this.lightMode, new Date()), true);
+    const was = { light: this.daylight.lightMode, weather: this.daylight.weatherChoice };
+    (["morning", "golden", "night"] as const).forEach((n) =>
+      (["clear", "storm"] as const).forEach((w) => {
+        this.daylight.preview(n, w);
+        check();
+      }),
+    );
+    this.daylight.preview(was.light, was.weather);
     // look-alike materials share a draw call, unless something recolours them or a photo is still on its way
     const key = (mt: THREE.Material) => (changed.has(mt) || mt.userData.lazy ? mt.uuid : look(mt, false));
 
@@ -472,14 +541,24 @@ export class House {
     this.hots.forEach((h) => hold(h.obj));
     this.doors.forEach((d) => hold(d.pivot));
     hold(live);
+    // what moves on its own (a gate's leaves) or draws itself (water with a mirror)
+    roots.forEach((r) => r.traverse((o) => o.userData.keep && hold(o)));
     roots.forEach((r) => mergeStatic(r, (o) => fixed.has(o), key));
   }
 
   // ---------- public ----------
-  /** Pick the outside light: "auto" follows the visitor's clock. */
+  /** Pick the outside light: "auto" lets the day pass (six minutes a day); the others hold it. */
   setLightMode(mode: LightMode) {
     this.lightMode = mode;
-    this.daylight.set(presetFor(mode, new Date()), false);
+    this.daylight.setMode(mode);
+  }
+  /** Pick the weather: "auto" runs its loop, a minute a step; the others hold it. */
+  setWeather(mode: WeatherMode) {
+    this.daylight.setWeather(mode);
+  }
+  /** The hour, the weather and the moon now (for the bar's buttons). */
+  sky(): SkyState {
+    return this.daylight.state();
   }
   /** Where the visitor stands and looks, to come back to later. */
   view(): View {
@@ -536,17 +615,15 @@ export class House {
   }
 
   // ---------- movement ----------
-  /** Walk to a point, going through doors and up or down the stairs as needed. */
-  private routeTo(target: THREE.Vector3, yaw?: number, pitch?: number) {
-    this.cb.onSpot(null);
-    this.arriveSpot = null;
-    const from = roomAt(this.pos.x, this.pos.y, this.pos.z);
+  /** The way between two points inside the house: through doors and up or down the stairs (the end not included). */
+  private indoorWay(start: THREE.Vector3, target: THREE.Vector3) {
+    const from = roomAt(start.x, start.y, start.z);
     const to = roomAt(target.x, target.y, target.z);
     const byId = (id: RoomId) => this.rooms.find((r) => r.id === id)!;
     const v = (p: V3) => new THREE.Vector3(...p);
     const pts: THREE.Vector3[] = [];
-    const isHall = (id: RoomId) => id === "hall" || id === "landing";
-    const fromUp = this.pos.y - EYE > 1.6;
+    const isHall = (id: RoomId) => id === "hall" || id === "landing" || id === "stoa";
+    const fromUp = start.y - EYE > 1.6;
     const toUp = target.y - EYE > 1.6;
     if (from !== to) {
       if (!isHall(from)) {
@@ -563,6 +640,29 @@ export class House {
         pts.push(v(d.outside), v(d.inside));
       }
     }
+    return pts;
+  }
+
+  /**
+   * Walk to a point, going through doors and up or down the stairs as needed; outside, round the house by the
+   * paths, through the gates, across the river and up the trail.
+   */
+  private routeTo(target: THREE.Vector3, yaw?: number, pitch?: number) {
+    this.cb.onSpot(null);
+    this.arriveSpot = null;
+    const to = roomAt(target.x, target.y, target.z);
+    const isHall = (id: RoomId) => id === "hall" || id === "landing" || id === "stoa";
+    const byId = (id: RoomId) => this.rooms.find((r) => r.id === id)!;
+    const outFrom = !inHouse(this.pos.x, this.pos.z), outTo = !inHouse(target.x, target.z);
+    const feet = (p: THREE.Vector3): P3 => [p.x, p.y - EYE, p.z];
+    const eye = (p: P3) => new THREE.Vector3(p[0], p[1] + EYE, p[2]);
+    // the front door, inside and out
+    const hallSide = new THREE.Vector3(0, EYE, 2.2), porch: P3 = [0, 0, 4.4];
+    let pts: THREE.Vector3[];
+    if (!outFrom && !outTo) pts = this.indoorWay(this.pos, target);
+    else if (!outFrom) pts = [...this.indoorWay(this.pos, hallSide), hallSide, ...spineRoute(porch, feet(target)).slice(0, -1).map(eye)];
+    else if (!outTo) pts = [...spineRoute(feet(this.pos), porch).slice(1).map(eye), hallSide, ...this.indoorWay(hallSide, target)];
+    else pts = spineRoute(feet(this.pos), feet(target)).slice(1, -1).map(eye);
     pts.push(target);
     if (this.reduce) {
       const ready = this.canEnter(target.x, target.y, target.z);
@@ -742,9 +842,12 @@ export class House {
       if (k === "shift") return void (this.run = true);
       // E and Enter press a focused button (the bar's, a card's) unless the mouse is looking; moving always works,
       // even with the focus left on a button just clicked
+      // held, not pressed: the ring round the dot fills, and what it is on opens when it is full
       if (k === "e" || k === "enter") {
         if (e.repeat || (t !== el && t !== document.body && !this.locked)) return;
-        if (this.interact()) e.preventDefault();
+        if (!this.aim) return;
+        e.preventDefault();
+        this.holding = true;
         return;
       }
       if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) return;
@@ -755,11 +858,13 @@ export class House {
     };
     const ku = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      if (k === "e" || k === "enter") this.holding = false;
       if (k === "shift") this.run = false;
       this.keys.delete(k);
     };
     const blur = () => {
       this.keys.clear();
+      this.holding = false;
       this.run = false;
       if (this.soft) this.releaseMouse();
     };
@@ -997,7 +1102,15 @@ export class House {
     return true;
   }
 
-  /** E, Enter, or a phone's prompt button: use what the dot in the middle is on. False if it is on nothing. */
+  /** The phone's action button held down (or let go): fills the same ring as holding E. */
+  holdStart() {
+    if (this.aim) this.holding = true;
+  }
+  holdEnd() {
+    this.holding = false;
+  }
+
+  /** Use what the dot in the middle is on at once. False if it is on nothing. */
   interact() {
     if (!this.aim) return false;
     this.use(this.aim, true);
@@ -1100,7 +1213,23 @@ export class House {
     const beat = isPlaying() ? Math.exp(-secondsSinceKick() * 7) : 0;
     this.rooms.forEach((r) => r.update?.(t, dt, beat));
     this.daylight.update(dt);
-    this.sides.forEach((side) => side.update(t, dt));
+    this.daylight.follow(this.pos.x, this.pos.y, this.pos.z);
+    this.sides.forEach((side) => side.update(t, dt, this.pos));
+    // the weather on the water, the grass and the rain round you
+    const w = this.daylight.weather;
+    const wu = this.water;
+    wu.time.value = this.reduce ? 0 : t;
+    wu.level.value = w.waves;
+    wu.rain.value = w.rain;
+    wu.flash.value = this.daylight.flash;
+    gusts.value = w.wind;
+    this.rain.update(t, this.pos, w.rain, w.wind, this.daylight.flash, this.reduce);
+    if (this.stars) {
+      this.stars.position.copy(this.pos);
+      const sm = (this.stars as THREE.Points).material as THREE.PointsMaterial;
+      sm.opacity = this.daylight.current.stars * (1 - w.cover);
+      this.stars.visible = sm.opacity > 0.01;
+    }
     this.rays.update(t);
     this.lightLamps(dt);
 
@@ -1121,6 +1250,18 @@ export class House {
         this.aim = h;
         this.cb.onAim(h ? { verb: verbFor(h.action), label: h.label, action: h.action } : null);
       }
+    }
+    // holding to open: the ring fills while held on the same thing, drains when let go, starts again on a new one
+    if (this.holding || this.hold.progress > 0) {
+      const was = this.hold.progress;
+      this.hold = holdStep(this.hold, dt, this.holding && !!this.aim, this.holdOn !== this.aim);
+      this.holdOn = this.aim;
+      if (this.hold.fired && this.aim) {
+        this.holding = false;
+        this.hold = { progress: 0, fired: false };
+        this.use(this.aim, true);
+      }
+      if (this.hold.progress !== was) this.cb.onHold?.(this.hold.progress);
     }
 
     // hover

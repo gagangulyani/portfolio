@@ -1,0 +1,220 @@
+import * as THREE from "three";
+import { surface, uvMetres } from "../assets";
+import { sign } from "../kit";
+import { BACK_GATE, COLUMNS, LEDGE_Y, PLOT, RIVER, STOA, TRAIL, trailHeight } from "../outdoor";
+import { STOA_BAYS, STOA_PLAQUE } from "../../stoic";
+import type { Preset } from "../daylight";
+import { Glow } from "./grounds";
+import { hot, type Ctx, type LightDef } from "./shared";
+import type { Side } from "./calm";
+
+// The way up and the Stoa. Stone steps climb the north mountain in three switchbacks, a low wall on the drop side
+// and a lamp at each turn. On the ledge at the top stands the Stoa: a long open porch of stone columns, named after
+// the Stoa Poikile in Athens where Zeno taught. Along its back wall, one bay per philosopher in order of time, a
+// herm (a pillar with a carved head and the name; no likeness claimed) and a painted panel with their line.
+
+/** Break a line into rows of at most `n` characters, at spaces. */
+export function wrap(text: string, n: number): string[] {
+  const rows: string[] = [];
+  let row = "";
+  for (const w of text.split(" ")) {
+    if (row && (row + " " + w).length > n) {
+      rows.push(row);
+      row = w;
+    } else row = row ? row + " " + w : w;
+  }
+  if (row) rows.push(row);
+  return rows;
+}
+
+/** A painted panel: the quote in cream on a deep ochre ground, the name under it. */
+function panel(text: string, by: string, w: number, h: number) {
+  const rows = wrap(`“${text}”`, 44);
+  const lines = rows.map((t, i) => ({ text: t, font: "italic 500 44px 'Instrument Serif', Georgia, serif", color: "#f6ead2", y: 0.2 + (i * 0.56) / Math.max(1, rows.length) }));
+  lines.push({ text: by, font: "600 34px 'Instrument Sans', sans-serif", color: "#f0c987", y: 0.86 });
+  return sign(lines, w, h, (g, pw, ph) => {
+    const grad = g.createLinearGradient(0, 0, 0, ph);
+    grad.addColorStop(0, "#7c3b22");
+    grad.addColorStop(1, "#5a2716");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, pw, ph);
+    g.strokeStyle = "#c99a4e";
+    g.lineWidth = 10;
+    g.strokeRect(14, 14, pw - 28, ph - 28);
+  });
+}
+
+/** A herm: a squared stone pillar with a head on it and a name cut in its face. */
+function herm(name: string, marble: THREE.Material) {
+  const g = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.25, 0.42), marble);
+  shaft.position.y = 0.625;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 12), marble);
+  neck.position.y = 1.33;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), marble);
+  head.scale.set(0.9, 1.15, 1);
+  head.position.y = 1.55;
+  // a full beard, as on the old busts of philosophers
+  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), marble);
+  beard.scale.set(1, 1.2, 0.8);
+  beard.position.set(0, 1.42, 0.07);
+  const label = sign([{ text: name, font: "600 64px 'Instrument Sans', sans-serif", color: "#3b342c", y: 0.5 }], 0.38, 0.1, "#ece6da", 512);
+  label.position.set(0, 0.95, 0.212);
+  g.add(shaft, neck, head, beard, label);
+  return g;
+}
+
+export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
+  const group = new THREE.Group();
+  group.name = "stoa";
+  const glow = new Glow();
+  const stone = surface("sandstone", { color: "#ddcfb5", tile: 0.9 });
+  const marble = surface("marble", { color: "#f2eee6", tile: 1.2 });
+  const roofMat = surface("terracotta", { color: "#b06a4c", tile: 1 });
+  const metal = new THREE.MeshStandardMaterial({ color: "#2b2622", roughness: 0.5, metalness: 0.6 });
+
+  // ---------- the trail ----------
+  const treads: THREE.Matrix4[] = [], walls: THREE.Matrix4[] = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 1; i < TRAIL.length; i++) {
+    const a = TRAIL[i - 1], b = TRAIL[i];
+    const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
+    const yaw = Math.atan2(-dz, dx);
+    // the drop side is downhill: south (+z)
+    let nx = -dz / len, nz = dx / len;
+    if (nz < 0) [nx, nz] = [-nx, -nz];
+    const n = Math.floor(len / 0.55);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = a[0] + dx * t, z = a[2] + dz * t, y = trailHeight(z);
+      q.setFromAxisAngle(up, yaw);
+      treads.push(m.compose(p.set(x, y - 0.08, z), q, s).clone());
+      walls.push(m.compose(p.set(x + nx * 0.95, y + 0.2, z + nz * 0.95), q, s).clone());
+    }
+  }
+  const treadMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 0.18, 1.7), stone, treads.length);
+  treads.forEach((t, i) => treadMesh.setMatrixAt(i, t));
+  const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.58, 0.55, 0.26), stone, walls.length);
+  walls.forEach((t, i) => wallMesh.setMatrixAt(i, t));
+  treadMesh.computeBoundingSphere();
+  wallMesh.computeBoundingSphere();
+  group.add(treadMesh, wallMesh);
+  // a lamp at the foot, at each turn, and at the top
+  for (const [x, y, z] of TRAIL) {
+    const lx = x + (x < 0 ? -1.3 : 1.3);
+    const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.4, 8), metal);
+    lp.position.set(lx, y + 0.7, z);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), glow.glass);
+    lamp.position.set(lx, y + 1.5, z);
+    group.add(lp, lamp);
+    glow.lamp([lx, y + 1.5, z], 1.1, { intensity: 2.4, distance: 7 });
+  }
+  // a gravel path across the valley from the river to the foot of the steps
+  const from = new THREE.Vector3(0, 0.012, RIVER.north - 0.2), to = new THREE.Vector3(TRAIL[0][0], 0.012, TRAIL[0][2]);
+  const walk = new THREE.Mesh(uvMetres(new THREE.PlaneGeometry(1.7, from.distanceTo(to) + 1).rotateX(-Math.PI / 2)), surface("gravel", { color: "#cfc4ae", tile: 0.9 }));
+  walk.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+  walk.position.copy(from).add(to).multiplyScalar(0.5);
+  group.add(walk);
+
+  // ---------- the marker at the back gate ----------
+  const marker = new THREE.Group();
+  marker.position.set(BACK_GATE.x + 2.4, 0, PLOT.z0 - 1.4);
+  const stele = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.22), stone);
+  stele.position.y = 0.55;
+  const words = sign([{ text: "To the Stoa", font: "600 96px 'Instrument Sans', sans-serif", color: "#3b342c", y: 0.42 }, { text: "through the river and up the mountain", font: "500 46px 'Instrument Sans', sans-serif", color: "#6b5f50", y: 0.74 }], 0.8, 0.42, "#ece2cf", 768);
+  words.position.set(0, 0.72, 0.115);
+  marker.add(stele, words);
+  marker.rotation.y = -0.5;
+  group.add(marker);
+  hot(ctx, marker, "To the Stoa", "Walk through the river and up the mountain to the Stoa, the porch of the Stoic philosophers.", { spot: "stoa" });
+
+  // ---------- the Stoa ----------
+  const Y = LEDGE_Y;
+  const W = STOA.half * 2 + 1.4;
+  const base = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, 0.45, 7.4)), marble);
+  base.position.set(0, Y - 0.225, STOA.z);
+  group.add(base);
+  // two steps up along its open front
+  for (const [k, d] of [[1, 0.3], [2, 0.6]]) {
+    const step = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W + 0.6 * k, 0.45 - 0.15 * k, 0.3)), marble);
+    step.position.set(0, Y - 0.225 - 0.075 * k, STOA.front + 0.55 + d - 0.3);
+    group.add(step);
+  }
+  // the back and end walls, plastered and painted a deep ochre inside, sandstone outside
+  const back = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, 4.6, 0.6)), stone);
+  back.position.set(0, Y + 2.3, STOA.back - 0.3);
+  group.add(back);
+  for (const sx of [-1, 1]) {
+    const end = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(0.6, 4.6, 6.4)), stone);
+    end.position.set(sx * (W / 2 - 0.3), Y + 2.3, STOA.z - 0.3);
+    group.add(end);
+  }
+  // the colonnade: Doric columns with a slight taper, a plain capital, the beam across their tops
+  for (const [x, z] of COLUMNS) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.35, 3.9, 20), marble);
+    col.position.set(x, Y + 1.95, z);
+    const echinus = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 0.18, 20), marble);
+    echinus.position.set(x, Y + 3.99, z);
+    const abacus = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.16, 0.86), marble);
+    abacus.position.set(x, Y + 4.16, z);
+    group.add(col, echinus, abacus);
+  }
+  const beam = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, 0.75, 1.0)), marble);
+  beam.position.set(0, Y + 4.6, STOA.front);
+  group.add(beam);
+  // the ceiling and a tiled roof sloping down to the front
+  const ceiling = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, 0.2, 6.6)), stone);
+  ceiling.position.set(0, Y + 4.65, STOA.z - 0.3);
+  group.add(ceiling);
+  const roof = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W + 0.8, 0.18, 7.8)), roofMat);
+  roof.rotation.x = -0.16;
+  roof.position.set(0, Y + 5.5, STOA.z - 0.2);
+  group.add(roof);
+
+  // the bays: a herm and a painted panel each, and E reads the line
+  STOA.herms.forEach((hx, i) => {
+    const b = STOA_BAYS[i];
+    if (!b) return;
+    const bay = new THREE.Group();
+    const h = herm(b.author, marble);
+    h.position.set(hx, Y, STOA.hermZ);
+    const pnl = panel(b.text, `${b.author} · ${b.work} · tr. ${b.translator}`, 3.6, 1.7);
+    pnl.position.set(hx, Y + 2.75, STOA.back + 0.02);
+    bay.add(h, pnl);
+    group.add(bay);
+    hot(ctx, bay, b.author, `“${b.text}” ${b.work}, translated by ${b.translator}. (${b.years})`, { note: true });
+  });
+  // lanterns on the back wall between the bays
+  for (const x of [-7, 0, 7]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.18), glow.glass);
+    l.position.set(x, Y + 2.6, STOA.back + 0.12);
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), metal);
+    bracket.position.set(x, Y + 2.85, STOA.back + 0.08);
+    group.add(l, bracket);
+    glow.lamp([x, Y + 2.6, STOA.back + 0.15], 1.2, { intensity: 3, distance: 8 });
+  }
+  // the plaque at the west end, where the trail arrives
+  const plaque = new THREE.Group();
+  const block = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 0.3), stone);
+  block.position.y = 0.5;
+  const text = sign(
+    [{ text: STOA_PLAQUE.title, font: "600 84px 'Instrument Sans', sans-serif", color: "#3b342c", y: 0.2 }, ...wrap(STOA_PLAQUE.text, 52).map((t, i) => ({ text: t, font: "500 34px 'Instrument Sans', sans-serif", color: "#4b4237", y: 0.4 + i * 0.11 }))],
+    1.1, 0.82, "#ece2cf", 768,
+  );
+  text.position.set(0, 0.55, 0.16);
+  plaque.add(block, text);
+  plaque.position.set(-6.5, Y, STOA.front + 1.6);
+  plaque.rotation.y = 0.35;
+  group.add(plaque);
+  hot(ctx, plaque, STOA_PLAQUE.title, STOA_PLAQUE.text, { note: true });
+
+  group.add(glow.build());
+  group.traverse((o) => o.layers.enable(1));
+  return {
+    group,
+    lights: glow.lights,
+    update() {},
+    onPreset(pr: Preset) {
+      glow.set(pr.cityLights);
+    },
+  };
+}

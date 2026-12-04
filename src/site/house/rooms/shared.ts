@@ -16,7 +16,7 @@ export const stairs: { bottom: V3; top: V3; landing: V3 } = {
   landing: [0.4, UP + EYE, -4.1],
 };
 
-export type RoomId = "hall" | "living" | "work" | "landing" | "studio" | "mosh" | "contact";
+export type RoomId = "hall" | "living" | "work" | "landing" | "studio" | "mosh" | "contact" | "stoa";
 export type Action = { page: string } | { spot: string } | { beat: true } | { href: string; cta: string } | { note: true; tap?: () => void };
 export type Hot = { obj: THREE.Object3D; label: string; blurb: string; action: Action };
 /** A lamp; `outside` for one outside the house, which is off by day. */

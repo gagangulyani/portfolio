@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { REMINDER_KEY, dayKey, reminderFor, shouldShowToday, type Reminder } from "./stoic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Crosshair, Gamepad2, Hand, Mouse, Moon, Sun, SunMoon, Sunset, Volume2, VolumeX } from "lucide-react";
+import { Cloud, CloudLightning, CloudRain, CloudSun, Crosshair, Gamepad2, Hand, Mouse, Moon, Sun, Sunset, Volume2, VolumeX } from "lucide-react";
 import { HUD_KEY, START, hudShown, learn, padKey, promptLabel, showing, type Coach, type PadKey } from "./controls";
 import { isPlaying, startBeat, stopBeat } from "@/lib/beat";
 import { PageHead, VIEW_KEY } from "./Layout";
 import { communities, gigs, links, notes, pages, photoSrc, photos, projects, releases, studioClips, tracks, type Clip } from "./content";
-import { LIGHT_KEY, readLightMode, type House, type View } from "./house/House";
+import { LIGHT_KEY, readLightMode, readWeatherMode, type House, type View } from "./house/House";
 import { nextMode, type LightMode } from "./house/daylight";
+import { WEATHER_KEY, nextWeather, type WeatherMode, type WeatherName } from "./house/sky/weather";
 import { bootDone } from "./boot";
 import type { Action, RoomId, Spot } from "./house/rooms";
 
@@ -141,13 +142,35 @@ function HintStrip({ locked }: { locked: boolean }) {
       <span className="hint"><span className="hint-keys">{cap("w", "W")}{cap("a", "A")}{cap("s", "S")}{cap("d", "D")}</span>Move</span>
       <span className="hint"><Mouse size={16} aria-hidden="true" />{locked ? "Look" : "Click to look"}</span>
       <span className="hint">{cap("shift", "Shift")}Run</span>
-      <span className="hint"><kbd className="cap">E</kbd>Use</span>
+      <span className="hint"><kbd className="cap">E</kbd>Hold to use</span>
       {locked && <span className="hint"><kbd className="cap cap-wide">Esc</kbd>Free mouse</span>}
     </div>
   );
 }
 
-const LIGHT_NAME: Record<LightMode, string> = { auto: "Auto", morning: "Morning", golden: "Golden hour", night: "Night" };
+const LIGHT_NAME: Record<LightMode, string> = { auto: "Auto, a day every six minutes", morning: "Morning", golden: "Golden hour", night: "Night" };
+const WEATHER_NAME: Record<WeatherMode, string> = { auto: "Auto, changing every minute", clear: "Clear", cloudy: "Cloudy", rain: "Rain", storm: "Storm" };
+const SKY_NAME: Record<WeatherName, string> = { clear: "clear", cloudy: "cloudy", rain: "raining", storm: "a storm", clearing: "clearing" };
+
+/** The weather now as an icon; a new one fades and turns in as the sky changes. */
+function WeatherIcon({ name }: { name: WeatherName }) {
+  const Icon = { clear: Sun, cloudy: Cloud, rain: CloudRain, storm: CloudLightning, clearing: CloudSun }[name];
+  return <Icon key={name} className="wx-icon" size={18} aria-hidden="true" />;
+}
+
+/** The day on Auto: the sun (or the moon) on its arc over the horizon, where it is at this hour. */
+function DayIcon({ hour }: { hour: number }) {
+  const day = hour >= 6 && hour < 18;
+  const k = ((day ? hour - 6 : (hour + 6) % 24) / 12) * Math.PI; // 0 rising in the east, π setting
+  const x = 12 - Math.cos(k) * 8, y = 16 - Math.sin(k) * 9;
+  return (
+    <svg className="day-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+      <path d="M2 18h20" />
+      <path d="M4 18a8 8 0 0 1 16 0" strokeDasharray="1.5 3" opacity=".5" />
+      {day ? <circle cx={x} cy={y} r="3" fill="currentColor" /> : <path d={`M${x + 2.6} ${y - 1.2}a3 3 0 1 1 -2.2 -2.6a2.3 2.3 0 0 0 2.2 2.6z`} fill="currentColor" />}
+    </svg>
+  );
+}
 
 // ---------------- Home ----------------
 export function Home() {
@@ -184,6 +207,10 @@ export function Home() {
   const [coach, setCoach] = useState<Coach>(() => (firstVisit() ? START : { ...START, open: false }));
   // game style: what the dot in the middle is on, and whether a computer's mouse is taken for looking
   const [aim, setAim] = useState<{ verb: string; label: string; action: Action } | null>(null);
+  // holding E (or the phone's button) fills a ring round the dot and a bar under the prompt
+  const [hold, setHold] = useState(0);
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const shownHold = reduced ? Math.floor(hold * 4) / 4 : hold;
   const aimLabel = aim ? promptLabel(aim.action, aim.label, pages) : "";
 
   const navigate = useNavigate();
@@ -215,12 +242,27 @@ export function Home() {
     }
     api.current?.setLightMode(m);
   };
-  // on Auto, follow the clock as it passes from morning to golden hour to night
+  // the weather: Auto runs its loop (a step a minute); the button can hold one state, kept on this device
+  const [weather, setWeather] = useState<WeatherMode>(readWeatherMode);
+  const changeWeather = () => {
+    const m = nextWeather(weather);
+    setWeather(m);
+    try {
+      localStorage.setItem(WEATHER_KEY, m);
+    } catch {
+      // private mode: the choice lasts for this visit only
+    }
+    api.current?.setWeather(m);
+  };
+  // what the sky is doing now, for the two buttons' icons (read from the house twice a second)
+  const [sky, setSky] = useState<{ hour: number; name: WeatherName }>({ hour: 12, name: "clear" });
   useEffect(() => {
-    if (light !== "auto") return;
-    const id = window.setInterval(() => api.current?.setLightMode("auto"), 60_000);
+    const id = window.setInterval(() => {
+      const s = api.current?.sky();
+      if (s) setSky((o) => (o.name === s.weather.name && Math.abs(o.hour - s.hour) < 0.1 ? o : { hour: s.hour, name: s.weather.name }));
+    }, 500);
     return () => window.clearInterval(id);
-  }, [light]);
+  }, []);
 
   // while touring, the card's bar shows how long until the next stop (read straight from the house, no re-renders)
   useEffect(() => {
@@ -266,6 +308,7 @@ export function Home() {
     onLoading: setLoading,
     onAim: setAim,
     onLock: setLocked,
+    onHold: setHold,
   };
 
   const go = (id: string) => {
@@ -296,16 +339,31 @@ export function Home() {
         ) : null}
         {!touch && hud && !map && <HintStrip locked={locked} />}
         {(controls || locked) && !map && (
-          <div className={aim ? "reticle on" : "reticle"} aria-hidden="true">
+          <div className={aim ? "reticle on" : "reticle"} aria-hidden="true" style={{ "--hold": shownHold } as React.CSSProperties}>
             {aim && !touch && (
-              <p className="aim-prompt"><kbd className="cap">E</kbd><strong>{aim.verb}</strong><span>{aimLabel}</span></p>
+              <p className="aim-prompt">
+                <kbd className="cap cap-wide">Hold E</kbd><strong>{aim.verb}</strong><span>{aimLabel}</span>
+                <i className="hold-bar" style={{ transform: `scaleX(${shownHold})` }} />
+              </p>
             )}
           </div>
         )}
-        <p className="sr-only" aria-live="polite">{aim ? `${aim.verb} ${aimLabel}: press E${touch ? " or tap the button" : ""}` : ""}</p>
+        <p className="sr-only" aria-live="polite">{aim ? (hold > 0 ? `Opening ${aimLabel}` : `${aim.verb} ${aimLabel}: hold E${touch ? " or hold the button" : ""}`) : ""}</p>
         {touch && controls && !map && aim && (
-          <button type="button" className="aim-act" onClick={() => api.current?.interact()}>
-            <Hand size={18} aria-hidden="true" /> <strong>{aim.verb}</strong><span>{aimLabel}</span>
+          <button
+            type="button"
+            className="aim-act"
+            style={{ "--hold": shownHold } as React.CSSProperties}
+            onPointerDown={() => api.current?.holdStart()}
+            onPointerUp={() => api.current?.holdEnd()}
+            onPointerLeave={() => api.current?.holdEnd()}
+            onPointerCancel={() => api.current?.holdEnd()}
+            onContextMenu={(e) => e.preventDefault()}
+            // a keyboard or switch press on the button opens at once
+            onClick={(e) => e.detail === 0 && api.current?.interact()}
+          >
+            <Hand size={18} aria-hidden="true" /> <strong>Hold</strong> <span>{aim.verb} {aimLabel}</span>
+            <i className="hold-bar" style={{ transform: `scaleX(${shownHold})` }} />
           </button>
         )}
 
@@ -390,7 +448,10 @@ export function Home() {
             <Gamepad2 size={18} aria-hidden="true" />
           </button>
           <button type="button" className="btn btn-line btn-icon btn-light" aria-label={`Light: ${LIGHT_NAME[light]}. Tap to change`} title={`Light: ${LIGHT_NAME[light]}. Tap to change`} onClick={changeLight}>
-            {light === "auto" ? <SunMoon size={18} aria-hidden="true" /> : light === "morning" ? <Sun size={18} aria-hidden="true" /> : light === "golden" ? <Sunset size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            {light === "auto" ? <DayIcon hour={sky.hour} /> : light === "morning" ? <Sun size={18} aria-hidden="true" /> : light === "golden" ? <Sunset size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+          </button>
+          <button type="button" className={`btn btn-line btn-icon btn-weather${weather === "auto" ? " is-auto" : ""}`} aria-label={`Weather: ${WEATHER_NAME[weather]}, now ${SKY_NAME[sky.name]}. Tap to change`} title={`Weather: ${WEATHER_NAME[weather]}. Tap to change`} onClick={changeWeather}>
+            <WeatherIcon name={weather === "auto" ? sky.name : weather} />
           </button>
         </div>
       </section>
@@ -406,6 +467,10 @@ const floors: { name: string; rooms: { id: RoomId; name: string; spot: string }[
       { id: "landing", name: "Reading nook", spot: "landing" },
       { id: "mosh", name: "The pit", spot: "mosh" },
     ],
+  },
+  {
+    name: "Outside",
+    rooms: [{ id: "stoa", name: "The Stoa, up the mountain", spot: "stoa" }],
   },
   {
     name: "Downstairs",

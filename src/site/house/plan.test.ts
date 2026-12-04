@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EYE, UP, STAIRS, ROOMS, GROUND, UPPER, floorAt, ramp, reachable, safeStart, inRect, type Rect } from "./plan";
+import { EYE, UP, STAIRS, ROOMS, GROUND, UPPER, floorAt, ramp, reachable, safeStart, inRect, setRiverOpen, type Rect } from "./plan";
+import { LEDGE_Y } from "./outdoor";
 import { entry, spots } from "./rooms";
 
 describe("walk map", () => {
@@ -26,13 +27,16 @@ describe("walk map", () => {
 
   it("every tour spot is walkable", () => {
     for (const s of spots) {
-      const level = s.pos[1] > UP ? UP : 0;
+      const level = s.room === "stoa" ? LEDGE_Y : s.pos[1] > UP ? UP : 0;
       expect(floorAt(s.pos[0], s.pos[2], level), s.id).toBe(level);
     }
   });
 
   it("every tour spot is reachable from the porch", () => {
-    for (const s of spots) expect(reachable(entry, s.pos), s.id).toBe(true);
+    // the Stoa: across the river (parted as you come to it) and up the trail, on a coarser grid for the distance
+    setRiverOpen(true);
+    for (const s of spots) expect(s.room === "stoa" ? reachable(entry, s.pos, 0.25) : reachable(entry, s.pos), s.id).toBe(true);
+    setRiverOpen(false);
   });
 
   it("EYE is standing height", () => expect(EYE).toBe(1.62));

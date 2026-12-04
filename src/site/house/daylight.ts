@@ -1,9 +1,13 @@
 import * as THREE from "three";
 import { lightVolume, roomBoxFor, type Box } from "./shaft";
 import type { V3 } from "./kit";
+import { DAY_SECONDS, hourAt, moonDir, moonPhase, sunDir as sunAt, cyclePreset, sunAltitude, lightsLevel } from "./sky/daycycle";
+import { WEATHER, applyWeather, easeWeather, weatherAt, type Weather, type WeatherMode } from "./sky/weather";
+import { lightning } from "./life";
 
-// Light from outside: the sky, the sun (or moon), sky light, and patches of window light on the floor.
-// Three presets, picked by the visitor's clock ("auto") or by the light button, cross-faded over 1 s.
+// Light from outside: the sky, the sun and the moon, sky light, the weather, and patches of window light on the
+// floor. On Auto the day passes in six minutes (sky/daycycle); the light button can pin morning, golden hour or
+// night instead, cross-faded over 1 s. The weather (sky/weather) runs its own loop or holds a pinned state.
 
 export type LightMode = "auto" | "morning" | "golden" | "night";
 export type PresetName = "morning" | "golden" | "night";
@@ -23,10 +27,6 @@ export type Preset = {
   exposure: number;
   cityLights: number;
   stars: number;
-  /** The storm front over the sea to the north. */
-  storm: string;
-  /** How much lightning shows, 0..1 (dim by day, clear at night). */
-  stormGlow: number;
 };
 
 export const PRESETS: Record<PresetName, Preset> = {
@@ -35,7 +35,6 @@ export const PRESETS: Record<PresetName, Preset> = {
     sunDir: [0.55, 0.35, 0.75], sunColor: "#fff4e0", sun: 2.8,
     hemiSky: "#cfe3ff", hemiGround: "#a08a70", hemi: 0.5,
     lamps: 0.35, patchColor: "#fff6e0", patch: 0.35, exposure: 1.0, cityLights: 0, stars: 0,
-    storm: "#5d6b7a", stormGlow: 0.25,
   },
   golden: {
     skyTop: "#5b6fa8", skyHorizon: "#ffb36b",
@@ -43,14 +42,12 @@ export const PRESETS: Record<PresetName, Preset> = {
     sunDir: [-0.5, 0.22, 0.85], sunColor: "#ffb46b", sun: 3.6,
     hemiSky: "#9aa8d0", hemiGround: "#4a3626", hemi: 0.55,
     lamps: 0.75, patchColor: "#ffb46b", patch: 0.45, exposure: 1.15, cityLights: 0.4, stars: 0,
-    storm: "#4a3a5c", stormGlow: 0.5,
   },
   night: {
     skyTop: "#070b1a", skyHorizon: "#1b2340",
     sunDir: [-0.3, 0.6, 0.75], sunColor: "#8fa8ff", sun: 0.25,
     hemiSky: "#2a3550", hemiGround: "#100c0a", hemi: 0.35,
     lamps: 1.0, patchColor: "#9fb4ff", patch: 0.08, exposure: 1.05, cityLights: 1, stars: 1,
-    storm: "#0d1018", stormGlow: 1,
   },
 };
 
@@ -133,8 +130,8 @@ function softRect() {
 }
 
 /**
- * The sky dome: the preset's gradient over the south, a storm front over the north (with lightning glowing
- * inside it), and the sun (or the moon) where `sunDir` points, so the disc, the light and the window patches agree.
+ * The sky dome: the preset's gradient, cloud over the whole sky as thick as the weather says (lit from inside by
+ * lightning), the sun's disc and glow, and the moon with its phase.
  */
 function skyMaterial() {
   return new THREE.ShaderMaterial({
@@ -144,11 +141,14 @@ function skyMaterial() {
     uniforms: {
       top: { value: new THREE.Color() },
       horizon: { value: new THREE.Color() },
-      storm: { value: new THREE.Color() },
+      cloud: { value: new THREE.Color() },
       sunColor: { value: new THREE.Color() },
       sunDir: { value: new THREE.Vector3(0, 1, 0) },
+      moonDir: { value: new THREE.Vector3(0, -1, 0) },
+      phase: { value: 0.5 },
       glow: { value: 1 },
       night: { value: 0 },
+      cover: { value: 0 },
       flash: { value: 0 },
       time: { value: 0 },
     },
@@ -159,8 +159,8 @@ function skyMaterial() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 top, horizon, storm, sunColor, sunDir;
-      uniform float glow, night, flash, time;
+      uniform vec3 top, horizon, cloud, sunColor, sunDir, moonDir;
+      uniform float glow, night, cover, flash, time, phase;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -171,19 +171,35 @@ function skyMaterial() {
       void main() {
         vec3 d = normalize(vDir);
         vec3 col = mix(horizon, top, smoothstep(0.0, 0.6, d.y));
-        // the storm: banked cloud over the north, heaviest low down, drifting slowly east
-        float north = smoothstep(0.1, -0.6, d.z) * (1.0 - smoothstep(0.5, 0.8, d.y));
-        vec2 q = d.xz / (d.y + 0.35) * 2.2 + vec2(time * 0.01, 0.0);
-        float billow = noise(q) * 0.6 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.1;
-        float cloud = north * smoothstep(0.25, 0.75, billow + north * 0.35);
-        col = mix(col, storm * (0.8 + 0.4 * billow), cloud * 0.92);
-        // lightning lights the cloud from inside
-        col += vec3(0.45, 0.5, 0.7) * flash * cloud * (0.25 + billow * 0.6);
-        // the sun (or the moon at night): a disc and a soft glow
+        // the sun: a disc and a soft glow
         float s = max(dot(d, sunDir), 0.0);
-        float disc = smoothstep(mix(0.9994, 0.99965, night), mix(0.9997, 0.9999, night), s);
-        col += sunColor * (pow(s, 48.0) * glow * (1.0 - cloud) + pow(s, 6.0) * glow * 0.15);
-        col = mix(col, mix(vec3(1.0, 0.97, 0.9), vec3(0.85, 0.88, 0.95), night), disc * (1.0 - cloud * 0.85));
+        float sunDisc = smoothstep(0.9994, 0.9997, s) * step(0.0, sunDir.y + 0.05);
+        col += sunColor * (pow(s, 48.0) * glow + pow(s, 6.0) * glow * 0.15);
+        col = mix(col, vec3(1.0, 0.97, 0.9), sunDisc);
+        // the moon, lit on the side toward its phase
+        float m = dot(d, moonDir);
+        if (m > 0.9995 && moonDir.y > -0.05) {
+          vec3 right = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
+          vec3 up = cross(right, moonDir);
+          vec2 q = vec2(dot(d, right), dot(d, up)) / 0.0316;
+          float r2 = dot(q, q);
+          if (r2 < 1.0) {
+            float edge = cos(6.2831853 * phase) * sqrt(1.0 - q.y * q.y);
+            float lit = phase < 0.5 ? step(edge, q.x) : step(edge, -q.x);
+            float face = 0.85 + 0.15 * noise(q * 3.0 + 4.0);
+            col = mix(col, vec3(0.86, 0.88, 0.92) * face, mix(0.08, 1.0, lit) * smoothstep(1.0, 0.85, r2) * (0.35 + 0.65 * night));
+          }
+        }
+        col += vec3(0.75, 0.8, 0.95) * pow(max(m, 0.0), 300.0) * 0.25 * night;
+        // cloud over the whole sky: thin wisps when clear, a lid in a storm, drifting slowly east
+        vec2 q = d.xz / (max(d.y, 0.0) + 0.25) * 1.6 + vec2(time * 0.012, time * 0.004);
+        float billow = noise(q) * 0.55 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.15;
+        float c = smoothstep(1.0 - cover, 1.25 - cover * 0.6, billow + cover * 0.25) * smoothstep(-0.05, 0.12, d.y);
+        vec3 lid = cloud * (0.75 + 0.5 * billow);
+        // the side of the cloud toward the sun catches its light
+        lid += sunColor * pow(s, 4.0) * 0.25 * glow * (1.0 - cover * 0.6);
+        col = mix(col, lid, c);
+        col += vec3(0.5, 0.55, 0.75) * flash * c * (0.3 + billow * 0.7);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -200,44 +216,79 @@ const HOUSE_R = 26;
 const LONG = 32;
 
 /**
- * Where the sun's shadow camera sits: back along the sun's direction from the middle of the house, square and
- * deep enough to take in the whole house and garden. (At night the moon casts, faintly: the shaders stay the same.)
+ * Where the sun's shadow camera sits: back along the sun's direction from `mid` (the middle of the house, unless
+ * you are far from it), square and deep enough to take in the whole house and garden. (At night the moon casts,
+ * faintly: the shaders stay the same.)
  */
-export function sunShadow(p: Preset): { position: V3; target: V3; half: number; far: number } {
+export function sunShadow(p: Preset, mid: V3 = HOUSE_MID): { position: V3; target: V3; half: number; far: number } {
   const l = Math.hypot(...p.sunDir);
   const back = 30;
   return {
-    position: HOUSE_MID.map((c, i) => c + (p.sunDir[i] / l) * back) as V3,
-    target: HOUSE_MID,
+    position: mid.map((c, i) => c + (p.sunDir[i] / l) * back) as V3,
+    target: mid,
     half: HOUSE_R,
     far: back + HOUSE_R + LONG,
   };
 }
 
+/** Where the sun's shadow is centred for someone at (x, y, z): the house, until you are well away from it. */
+export function shadowCentre(x: number, y: number, z: number): V3 {
+  if (Math.hypot(x, z) < 24) return HOUSE_MID;
+  // in 4 m steps, so the shadow's edge does not crawl as you walk
+  const r = (v: number) => Math.round(v / 4) * 4;
+  return [r(x), r(y), r(z)];
+}
+
+/** What the sky shows besides the preset: where the moon is, its phase, and the weather. */
+export type SkyState = { hour: number; weather: Weather; moon: V3; phase: number };
+
+const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
 export class Daylight {
   current: Preset;
-  private from: Preset;
-  private to: Preset;
-  private t = 1;
+  /** the weather now (faded between states) */
+  weather: Weather = WEATHER.clear;
+  /** the hour of the day now, 0..24 */
+  hour = 12;
+  /** lightning now, 0..1 */
+  flash = 0;
+  private mode: LightMode = "auto";
+  private weatherMode: WeatherMode = "auto";
+  /** seconds since the house opened: the clock of the day and the weather */
+  private elapsed = 0;
+  private startHour: number;
+  private date = new Date();
+  private from: Preset | null = null;
+  private fade = 1;
+  private pinFrom: Weather | null = null;
+  private pinFade = 1;
+  private since = 0;
   private reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   private sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  /** Lightning in the sky, 0..1: set by the storm each frame. */
-  flash = 0;
   private sun = new THREE.DirectionalLight("#fff", 1);
   private hemi = new THREE.HemisphereLight("#fff", "#000", 1);
   private patches: Patch[] = [];
   private patchTex: THREE.CanvasTexture | null = null;
   private listeners: ((p: Preset) => void)[] = [];
+  private mid: V3 = HOUSE_MID;
+  private lastSun = new THREE.Vector3();
 
-  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, start: PresetName = "night") {
-    this.current = this.from = this.to = { ...PRESETS[start] };
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), skyMaterial());
+  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, mode: LightMode = "auto", weather: WeatherMode = "auto", now = new Date()) {
+    this.mode = mode;
+    this.weatherMode = weather;
+    this.date = now;
+    this.startHour = now.getHours() + now.getMinutes() / 60;
+    this.hour = this.startHour;
+    this.weather = weatherAt(weather, 0);
+    this.current = this.target();
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(760, 32, 16), skyMaterial());
     this.sky.renderOrder = -1;
     this.sky.raycast = () => {};
+    // the sky, the sun and the sky light also light the mirror the water reflects (layer 1)
+    [this.sky, this.sun, this.hemi].forEach((o) => o.layers.enable(1));
     scene.add(this.sky, this.sun, this.sun.target, this.hemi);
     // real shadows from the sun: one map, drawn again only when the light or the rooms in view change
     this.sun.castShadow = true;
-    const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
     this.sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.025;
@@ -255,22 +306,91 @@ export class Daylight {
     fn(this.current);
   }
 
-  set(name: PresetName, instant: boolean) {
+  /** The light the clock and the weather call for now (before any cross-fade). */
+  private target(): Preset {
+    const base = this.mode === "auto" ? cyclePreset(this.hour, this.date) : { ...PRESETS[this.mode] };
+    const p = applyWeather(base, this.weather);
+    // on Auto the lights round the house follow the sun's height and the cloud
+    if (this.mode === "auto") p.cityLights = Math.max(p.cityLights, lightsLevel(sunAltitude(this.hour, this.date), this.weather.cover));
+    return p;
+  }
+
+  /** Pin the light (morning, golden hour, night) or let the day run (auto); cross-faded over 1 s. */
+  setMode(mode: LightMode, instant = false) {
+    this.mode = mode;
     this.from = this.current;
-    this.to = { ...PRESETS[name] };
-    this.t = instant || this.reduce ? 1 : 0;
-    this.current = mix(this.from, this.to, this.t);
+    this.fade = instant || this.reduce ? 1 : 0;
+    this.refresh();
+  }
+
+  /** Pin the weather, or let it run its loop (auto); eased over the same 6 s as the loop's own steps. */
+  setWeather(mode: WeatherMode) {
+    this.pinFrom = this.weather;
+    this.pinFade = this.reduce ? 1 : 0;
+    this.weatherMode = mode;
+    this.refresh();
+  }
+
+  /** Show a fixed light and weather at once (the bake looks at every look a material can take). */
+  preview(mode: LightMode, weather: WeatherMode) {
+    this.mode = mode;
+    this.weatherMode = weather;
+    this.weather = weatherAt(weather, this.elapsed);
+    this.pinFrom = this.from = null;
+    this.fade = this.pinFade = 1;
+    this.refresh();
+  }
+
+  get lightMode() {
+    return this.mode;
+  }
+  get weatherChoice() {
+    return this.weatherMode;
+  }
+
+  /** The sky besides the preset: the hour, the weather, the moon. */
+  state(): SkyState {
+    const phase = moonPhase(this.date);
+    return { hour: this.hour, weather: this.weather, moon: moonDir(this.hour, phase, this.date), phase };
+  }
+
+  /** Centre the sun's shadow on someone at (x, y, z), and keep the sky round them. */
+  follow(x: number, y: number, z: number) {
+    this.sky.position.set(x, y, z);
+    const c = shadowCentre(x, y, z);
+    if (c[0] !== this.mid[0] || c[1] !== this.mid[1] || c[2] !== this.mid[2]) {
+      this.mid = c;
+      this.placeSun();
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  private refresh() {
+    const w = weatherAt(this.weatherMode, this.elapsed);
+    this.weather = this.pinFrom && this.pinFade < 1 ? easeWeather(this.pinFrom, w, this.pinFade) : w;
+    const t = this.target();
+    this.current = this.from && this.fade < 1 ? mix(this.from, t, this.fade) : t;
     this.apply();
   }
 
   update(dt: number) {
+    this.elapsed += dt;
+    if (this.mode === "auto") this.hour = hourAt(this.startHour, this.elapsed);
     const u = this.sky.material.uniforms;
     u.time.value += dt;
-    u.flash.value = this.flash * this.current.stormGlow;
-    if (this.t >= 1) return;
-    this.t = Math.min(1, this.t + dt);
-    this.current = mix(this.from, this.to, this.t);
-    this.apply();
+    // lightning, only in a storm (and never for reduced motion), brightest at night
+    this.flash = this.weather.bolts > 0.01 ? lightning(this.elapsed, this.current.stars > 0.5, !!this.reduce) * this.weather.bolts : 0;
+    u.flash.value = this.flash * (0.4 + 0.6 * this.current.stars);
+    this.hemi.intensity = this.current.hemi + this.flash * 1.2;
+    if (this.fade < 1) this.fade = Math.min(1, this.fade + dt);
+    if (this.pinFade < 1) this.pinFade = Math.min(1, this.pinFade + dt / 6);
+    // the day and the weather move slowly: the light follows them ten times a second (five on a phone), and at once
+    // while a change is fading in
+    this.since += dt;
+    if (this.fade < 1 || this.pinFade < 1 || this.since >= (coarse ? 0.2 : 0.1)) {
+      this.since = 0;
+      this.refresh();
+    }
   }
 
   addWindow(def: WindowDef) {
@@ -303,28 +423,54 @@ export class Daylight {
     mesh.visible = mesh.material.opacity > 0.01;
   }
 
-  private apply() {
-    const p = this.current;
-    const u = this.sky.material.uniforms;
-    u.top.value.set(p.skyTop);
-    u.horizon.value.set(p.skyHorizon);
-    u.storm.value.set(p.storm);
-    u.sunColor.value.set(p.sunColor);
-    (u.sunDir.value as THREE.Vector3).set(...p.sunDir).normalize();
-    u.glow.value = p.sun / 2;
-    u.night.value = p.stars;
-    this.sun.color.set(p.sunColor);
-    this.sun.intensity = p.sun;
-    const sh = sunShadow(p);
+  private placeSun() {
+    const sh = sunShadow(this.current, this.mid);
     this.sun.position.set(...sh.position);
     this.sun.target.position.set(...sh.target);
+    this.sun.target.updateMatrixWorld();
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -sh.half;
     cam.right = cam.top = sh.half;
     cam.near = 0.5;
     cam.far = sh.far;
     cam.updateProjectionMatrix();
-    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  private apply() {
+    const p = this.current;
+    const u = this.sky.material.uniforms;
+    u.top.value.set(p.skyTop);
+    u.horizon.value.set(p.skyHorizon);
+    u.sunColor.value.set(p.sunColor);
+    const w = this.weather;
+    // the cloud: grey by day, warm at dusk, near black at night
+    u.cloud.value.set(p.skyHorizon).lerp(new THREE.Color("#9aa1a9"), 0.5).multiplyScalar((0.55 + 0.45 * Math.min(1, p.hemi / 0.5)) * (1 - 0.8 * p.stars) * (1 - 0.35 * w.cover));
+    u.cover.value = w.cover;
+    // on Auto the discs sit where the sun and the moon really are; a pinned light shows its own sun (or moon)
+    if (this.mode === "auto") {
+      const s = this.state();
+      (u.sunDir.value as THREE.Vector3).set(...sunAt(this.hour, this.date));
+      (u.moonDir.value as THREE.Vector3).set(...s.moon);
+      u.phase.value = s.phase;
+    } else {
+      const toward = new THREE.Vector3(...p.sunDir).normalize();
+      (u.sunDir.value as THREE.Vector3).copy(p.stars > 0.5 ? new THREE.Vector3(0, -1, 0) : toward);
+      (u.moonDir.value as THREE.Vector3).copy(p.stars > 0.5 ? toward : new THREE.Vector3(0, -1, 0));
+      u.phase.value = 0.5;
+    }
+    u.glow.value = (p.sun / 2) * (1 - p.stars) * (1 - w.cover * 0.7);
+    u.night.value = p.stars;
+    this.sun.color.set(p.sunColor);
+    this.sun.intensity = p.sun;
+    // a cloudy sky softens the shadows
+    this.sun.shadow.radius = 3 + 7 * w.cover;
+    this.placeSun();
+    // the shadow map is drawn again only once the sun has moved enough to show (a tenth of a degree)
+    const dir = new THREE.Vector3(...p.sunDir).normalize();
+    if (dir.angleTo(this.lastSun) > 0.0017 || this.lastSun.lengthSq() === 0) {
+      this.lastSun.copy(dir);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemi;
@@ -333,3 +479,6 @@ export class Daylight {
     this.listeners.forEach((fn) => fn(p));
   }
 }
+
+/** Seconds in one day of the cycle, for the light button's label. */
+export const DAY_LENGTH = DAY_SECONDS;

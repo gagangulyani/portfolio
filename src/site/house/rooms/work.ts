@@ -18,7 +18,7 @@ export function buildWork(ctx: Ctx): Room {
     if (op.kind === "window")
       ctx.windows.push({ center: [op.at, op.bottom! + op.height / 2, ROOMS.work.z0], width: op.width, height: op.height, normal: [0, 0, 1], floorY: 0 });
 
-  // the sills: one ordinary thing in front of the storm (a cactus and the coffee gone cold by the desk; a film camera)
+  // the sills: one ordinary thing in front of the mountain (a cactus and the coffee gone cold by the desk; a film camera)
   const sillY = 0.5;
   const sillZ = ROOMS.work.z0 + 0.13;
   const cactus = new THREE.Group();
@@ -76,7 +76,7 @@ export function buildWork(ctx: Ctx): Room {
     hot(ctx, f, pr.title, pr.kind, pr.live ? { href: pr.live, cta: "Open it" } : { href: pr.href, cta: "Source on GitHub" });
   });
 
-  // the desk: against the east wall, side-on to the north-east window, so the storm stays at the edge of your
+  // the desk: against the east wall, side-on to the north-east window, so the mountain stays at the edge of your
   // vision (on your left as you sit) and never behind the screens. The screens face west, into the room and
   // through the arch to the hall.
   const DX = 8.55; // desk centre

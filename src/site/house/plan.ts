@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { V3 } from "./kit";
 import type { RoomId } from "./rooms";
+import { inHouse, outdoorFloor } from "./outdoor";
 
 // The walk map: where you can stand, on which floor, and which room that is.
 // Pure data and functions, shared by the 3D builders and the movement code.
@@ -29,7 +30,7 @@ const win = (wall: Opening["wall"], at: number, width: number, bottom: number, h
 const glass = (wall: Opening["wall"], at: number, width: number): Opening => ({ wall, at, width, height: 2.4, bottom: 0.3, kind: "glass" });
 
 /** Every room's box and the holes in its walls. `at` runs along the wall: x on n/s walls, z on e/w walls. */
-export const ROOMS: Record<RoomId, RoomBox> = {
+export const ROOMS: Record<Exclude<RoomId, "stoa">, RoomBox> = {
   hall: {
     x0: -2.5, x1: 2.5, z0: -5, z1: 3, y0: 0, h: 6.2,
     openings: [
@@ -103,8 +104,20 @@ function walkRects(upper: boolean): Rect[] {
 export const GROUND: Rect[] = walkRects(false);
 export const UPPER: Rect[] = walkRects(true);
 
+/** Whether the river stands parted, so its bed can be walked (set by the house as you come near). */
+let riverOpen = false;
+export function setRiverOpen(open: boolean) {
+  riverOpen = open;
+}
+
 /** Floor height at (x, z) reachable from feet height `y`, or null if you can't stand there. */
 export function floorAt(x: number, z: number, y: number): number | null {
+  if (!inHouse(x, z)) {
+    const o = outdoorFloor(x, z, y, riverOpen);
+    if (o !== null) return o;
+    // the porch and the strip through the front door
+    return Math.abs(y) < 0.6 && GROUND.some((r) => inRect(x, z, r)) ? 0 : null;
+  }
   if (inRect(x, z, STAIRS)) {
     const r = ramp(z);
     if (Math.abs(r - y) < 0.6) return r;
@@ -118,6 +131,8 @@ export function floorAt(x: number, z: number, y: number): number | null {
 }
 
 export function roomAt(x: number, y: number, z: number): RoomId {
+  // outside: the Stoa up on its ledge, else the garden (drawn with the hall)
+  if (!inHouse(x, z)) return z < -60 ? "stoa" : "hall";
   const up = y - EYE > 1.6;
   if (!up && z < -5) return "contact";
   if (x < -2.5) return up ? "studio" : "living";
@@ -132,9 +147,10 @@ export function isWalkable(x: number, z: number, feetY: number): boolean {
 /** Can you walk from one eye position to another? Grid search in `step` m cells, moving only where `floorAt` allows. */
 export function reachable(from: V3, to: V3, step = 0.1): boolean {
   const cell = (v: number) => Math.round(v / step);
-  const level = (y: number) => (y - EYE > 1.6 ? UP : 0);
-  const goal = { x: cell(to[0]), z: cell(to[2]), y: level(to[1]) };
-  const start = { x: cell(from[0]), z: cell(from[2]), y: level(from[1]) };
+  // the floor under an eye position (outside it can be any height: the trail, the ledge)
+  const level = (p: V3) => floorAt(p[0], p[2], p[1] - EYE) ?? (p[1] - EYE > 1.6 ? UP : 0);
+  const goal = { x: cell(to[0]), z: cell(to[2]), y: level(to) };
+  const start = { x: cell(from[0]), z: cell(from[2]), y: level(from) };
   const key = (x: number, z: number, y: number) => `${x},${z},${Math.round(y * 10)}`;
   const seen = new Set([key(start.x, start.z, start.y)]);
   const queue: [number, number, number][] = [[start.x, start.z, start.y]];

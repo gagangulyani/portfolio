@@ -39,7 +39,7 @@ export const REMINDERS: Reminder[] = [
   { id: "change", ...MA, work: "Meditations 4.3", place: "Chalk on a studio panel", text: "The universe is transformation: life is opinion." },
   { id: "dyed", ...MA, work: "Meditations 5.16", place: "A sticker on a rooftop phone", text: "Such as are thy habitual thoughts, such also will be the character of thy mind; for the soul is dyed by the thoughts.", card: "The soul is dyed by the thoughts.", href: feed },
   { id: "above", ...MA, work: "Meditations 9.30", place: "The rooftop telescope", text: "Look down from above on the countless herds of men and their countless solemnities, and the infinitely varied voyagings in storms and calms…", card: "Look down from above." },
-  { id: "imagination", ...SE, work: "Letter 13", place: "The garden-room plate facing the storm", text: "We suffer more often in imagination than in reality.", href: anxiety },
+  { id: "imagination", ...SE, work: "Letter 13", place: "The garden-room plate facing the mountains", text: "We suffer more often in imagination than in reality.", href: anxiety },
   { id: "depart", ...MA, work: "Meditations 2.11", place: "The studio door", text: "Since it is possible that thou mayest depart from life this very moment, regulate every act and thought accordingly." },
 ];
 
@@ -64,3 +64,21 @@ export function shouldShowToday(stored: string | null, date: Date): boolean {
 }
 
 export const REMINDER_KEY = "house-reminder-day";
+
+/** A bay of the Stoa on the north mountain: a philosopher, in order of time, and one line in a public-domain translation. */
+export type StoaBay = { author: string; years: string; text: string; work: string; translator: string };
+
+// Zeno's line is from R. D. Hicks's Diogenes Laertius (Loeb, 1925; Wikisource, "Lives of the Eminent Philosophers/
+// Book VII"), Seneca's from Gummere's Letter 2 (Wikisource); Epictetus and Marcus Aurelius are George Long's, as above.
+export const STOA_BAYS: StoaBay[] = [
+  { author: "Zeno of Citium", years: "c. 334–262 BC", text: "The reason why we have two ears and only one mouth is that we may listen the more and talk the less.", work: "Diogenes Laertius, Lives of Eminent Philosophers VII.23", translator: "R. D. Hicks" },
+  { author: "Seneca", years: "c. 4 BC–AD 65", text: "It is not the man who has too little, but the man who craves more, that is poor.", work: "Moral Letters to Lucilius, Letter 2", translator: "Richard M. Gummere" },
+  { author: "Epictetus", years: "c. AD 50–135", text: byId("opinions").text, work: byId("opinions").work, translator: "George Long" },
+  { author: "Marcus Aurelius", years: "AD 121–180", text: byId("change").text, work: byId("change").work, translator: "George Long" },
+];
+
+/** The plaque at the Stoa's entrance. */
+export const STOA_PLAQUE = {
+  title: "The Stoa",
+  text: "Zeno of Citium taught in the Stoa Poikile, the painted porch on the market square of Athens, from about 300 BC, and his followers were named after it: the Stoics. Walk the porch: each bay holds one of them and a line of theirs.",
+};

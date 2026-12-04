@@ -81,3 +81,42 @@ describe("promptLabel", () => {
     expect(promptLabel({ page: "/nowhere" }, "Somewhere", pages)).toBe("Somewhere");
   });
 });
+
+describe("hold to open", () => {
+  it("fills over 0.6 s while held, and fires once when full", async () => {
+    const { HOLD, holdStep } = await import("./controls");
+    expect(HOLD).toBe(0.6);
+    let s = { progress: 0, fired: false };
+    let fires = 0;
+    for (let i = 0; i < 40; i++) {
+      s = holdStep(s, 1 / 60, true);
+      if (s.fired) fires++;
+    }
+    expect(s.progress).toBe(1);
+    expect(fires).toBe(1);
+  });
+  it("is not full before 0.6 s", async () => {
+    const { holdStep } = await import("./controls");
+    let s = { progress: 0, fired: false };
+    for (let i = 0; i < 30; i++) s = holdStep(s, 1 / 60, true);
+    expect(s.progress).toBeCloseTo(0.5 / 0.6, 2); // half a second in
+    expect(s.fired).toBe(false);
+  });
+  it("drains back when let go, twice as fast", async () => {
+    const { holdStep } = await import("./controls");
+    const s = holdStep({ progress: 0.5, fired: false }, 0.15, false);
+    expect(s.progress).toBeCloseTo(0);
+    expect(s.fired).toBe(false);
+  });
+  it("starts again from empty for a new target", async () => {
+    const { holdStep } = await import("./controls");
+    expect(holdStep({ progress: 0.7, fired: false }, 0.01, true, true).progress).toBeLessThan(0.05);
+  });
+  it("does not fire again while still held after firing", async () => {
+    const { holdStep } = await import("./controls");
+    let s = { progress: 1, fired: true };
+    s = holdStep(s, 0.1, true);
+    expect(s.fired).toBe(false);
+    expect(s.progress).toBe(1);
+  });
+});

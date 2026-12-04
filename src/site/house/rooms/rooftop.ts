@@ -107,7 +107,7 @@ export function buildRooftop(ctx: Ctx): Room {
   const hub = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), M.glow("#ffffff"));
   hub.position.z = 0.03;
   loops.add(hub);
-  // on the backdrop, facing south (toward the calm; the storm is behind the stage)
+  // on the backdrop, facing south (toward the calm; the mountain is behind the stage)
   loops.scale.setScalar(0.72);
   loops.position.set(BX, BY + 1.85, BZ + 0.2);
   g.add(loops);

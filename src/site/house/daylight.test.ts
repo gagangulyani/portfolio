@@ -37,7 +37,7 @@ describe("mix", () => {
   });
 });
 
-describe("the sun and the storm", () => {
+describe("the sun", () => {
   it("puts the day sun low in the southern sky: east in the morning, west at golden hour", () => {
     for (const name of ["morning", "golden"] as const) {
       const [x, y, z] = PRESETS[name].sunDir;
@@ -50,13 +50,16 @@ describe("the sun and the storm", () => {
     expect(PRESETS.golden.sunDir[0]).toBeLessThan(0);
   });
 
-  it("shows lightning most at night and least in the morning", () => {
-    expect(PRESETS.night.stormGlow).toBeGreaterThan(PRESETS.golden.stormGlow);
-    expect(PRESETS.golden.stormGlow).toBeGreaterThan(PRESETS.morning.stormGlow);
-  });
+});
 
-  it("gives every preset a storm colour", () => {
-    for (const p of Object.values(PRESETS)) expect(p.storm).toMatch(/^#[0-9a-f]{6}$/i);
+describe("shadowCentre", () => {
+  it("stays on the house while you are near it, and follows you up the mountain in steps", async () => {
+    const { shadowCentre } = await import("./daylight");
+    expect(shadowCentre(3, 1.6, -10)).toEqual(shadowCentre(-12, 1.6, 9));
+    const far = shadowCentre(1, 31.6, -69);
+    expect(far[2]).toBeLessThan(-60);
+    expect(far[1]).toBeGreaterThan(28);
+    expect(shadowCentre(1.4, 31.6, -69.5)).toEqual(far);
   });
 });
 

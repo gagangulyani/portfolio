@@ -71,28 +71,7 @@ export function scheduler(seed: number, max: number, gap: [number, number]): Sch
   return fn;
 }
 
-// ---------- the storm at sea ----------
-const G = 9.81;
-export type Swell = { T: number; amp: number; dir: [number, number] };
-/**
- * Two deep-water swells crossing at 30°, rolling in from the north toward the shore (+z).
- * Deep water: wavelength g·T²/2π, crest speed g·T/2π, so the long swell runs fast and the short one slower.
- */
-export const SWELLS: Swell[] = [
-  { T: 8, amp: 0.6, dir: [0, 1] },
-  { T: 5.3, amp: 0.3, dir: [Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)] },
-];
-/** Height of one swell at (x, z), time t. */
-export function wave(w: Swell, x: number, z: number, t: number): number {
-  const omega = (2 * Math.PI) / w.T;
-  const k = (omega * omega) / G; // deep-water dispersion: ω² = g·k
-  return w.amp * Math.cos(k * (w.dir[0] * x + w.dir[1] * z) - omega * t);
-}
-/** Sea height at (x, z), time t. */
-export function swell(x: number, z: number, t: number): number {
-  return SWELLS.reduce((h, w) => h + wave(w, x, z, t), 0);
-}
-
+// ---------- lightning, in a storm ----------
 export type Strike = { start: number; flickers: number[] };
 const strikeCache = new Map<boolean, Strike[]>();
 /** Lightning strikes that start in [t0, t1): every 6-14 s at night, every 18-30 s by day; each 2-3 flickers in 0.6 s. */
@@ -121,12 +100,6 @@ export function lightning(t: number, night: boolean, reduced: boolean): number {
       if (u >= 0 && u < 1) v = Math.max(v, Math.sin(Math.PI * u) * (1 - j * 0.2));
     });
   return v;
-}
-
-/** The lighthouse beam's heading: one turn every 10 s. */
-export function beamAngle(t: number): number {
-  const a = ((2 * Math.PI * t) / 10) % (2 * Math.PI);
-  return a < 0 ? a + 2 * Math.PI : a;
 }
 
 // ---------- wind over the meadow ----------

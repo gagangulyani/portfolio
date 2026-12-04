@@ -1,17 +1,18 @@
 import * as THREE from "three";
 import { surface, uvTimes } from "../assets";
 import { impostorMesh, jacaranda } from "../impostor";
-import { hedge } from "./outside";
 import type { Preset } from "../daylight";
 import type { V3 } from "../kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { hash, loopPath } from "../life";
+import { boatPose, waterDisc, waterSurface, type WaterLook } from "../water";
+import { LAKE, PLOT } from "../outdoor";
 
 // The calm side, south of the house (the front, where you arrive): a meadow moving in the wind down to a still
-// lake with a small boat, hazy ridges with a windmill on the far rise, birds, slow clouds, a tree with a swing,
-// and fireflies at dusk. Nothing burns here.
+// lake with a small boat riding its waves, hazy ridges with a windmill on the far rise, birds, slow clouds, a tree
+// with a swing, and fireflies at dusk.
 
-export type Side = { group: THREE.Group; update(t: number, dt: number): void; onPreset(p: Preset): void };
+export type Side = { group: THREE.Group; update(t: number, dt: number, viewer?: THREE.Vector3): void; onPreset(p: Preset): void };
 
 const SOUTH: V3 = [0, 0, 34];
 
@@ -33,9 +34,13 @@ function ridge(width: number, height: number, seed: number) {
 }
 
 
+/** How hard the wind blows over the meadow (the weather sets it: 1 a breeze, 2.5 a storm). */
+export const gusts = { value: 1 };
+
 /** GLSL twin of `wind` in life.ts: how far grass at (x, z) leans at time t. */
 const WIND_GLSL = /* glsl */ `
   uniform float uTime;
+  uniform float uWind;
   float gustAt(float x, float t) { float u = (x - 3.0 * t) / 9.0; float g = 0.5 + 0.5 * sin(u) * sin(u * 0.37 + 1.3); return g * g; }
   float windAt(float x, float z, float t) { float g = gustAt(x, t); return 0.35 * sin(3.14159265 * (t + z * 0.05)) * (1.0 - g) + 0.65 * g; }
 `;
@@ -44,6 +49,7 @@ const WIND_GLSL = /* glsl */ `
 function windy(mat: THREE.MeshStandardMaterial, bend: number, time: { value: number }) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time;
+    sh.uniforms.uWind = gusts;
     // a two-sided blade keeps its upward normal from behind too (three turns it over for back faces, which made
     // every blade seen from behind a dark facet)
     if (mat.side === THREE.DoubleSide)
@@ -54,7 +60,7 @@ function windy(mat: THREE.MeshStandardMaterial, bend: number, time: { value: num
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vec3 base = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-        float lean = windAt(base.x, base.z, uTime);
+        float lean = windAt(base.x, base.z, uTime) * min(uWind, 1.8);
         transformed.x += lean * ${bend.toFixed(3)} * position.y * position.y;
         transformed.y -= abs(lean) * ${(bend * 0.3).toFixed(3)} * position.y * position.y;`,
       );
@@ -99,7 +105,7 @@ export function clump() {
   return g;
 }
 
-export function buildCalm(reduced: boolean): Side {
+export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: number; height: number } | null): Side {
   const group = new THREE.Group();
   group.name = "calm";
 
@@ -124,18 +130,11 @@ export function buildCalm(reduced: boolean): Side {
   meadow.position.set(0, -0.03, 51.9);
   group.add(meadow);
 
-  // a still lake between the hedge and the hills
-  const lakeMat = new THREE.MeshBasicMaterial({ color: "#3d5a78" });
-  const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 48), lakeMat);
+  // the lake between the hedge and the hills: real water, deepest in the middle
+  const lake = waterSurface(waterDisc(LAKE.rx, LAKE.rz, 3.2), look, mirror, { boat: { value: new THREE.Vector2(-8, 25) } });
   lake.rotation.x = -Math.PI / 2;
-  lake.scale.set(13, 6, 1);
-  lake.position.set(-4, -0.005, 24);
+  lake.position.set(LAKE.x, 0, LAKE.z);
   group.add(lake);
-  const shimmerMat = new THREE.MeshBasicMaterial({ color: "#cfd8ff", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const shimmer = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 9), shimmerMat);
-  shimmer.rotation.x = -Math.PI / 2;
-  shimmer.position.set(-3, 0.005, 24);
-  group.add(shimmer);
 
   // a soft sand shore around the lake
   const sand = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: "#b9a37c", roughness: 1 }));
@@ -152,7 +151,7 @@ export function buildCalm(reduced: boolean): Side {
     ((x + 4) / 14.6) ** 2 + ((z - 24) / 7.4) ** 2 > 1 && // the lake and its shore
     !(Math.abs(x) < 3.4 && z < 9.4) && // the porch
     !(Math.abs(x) < 1.4 && z < 12.2) && // the path
-    !(z > 11.15 && z < 12.05 && Math.abs(x) < 13) && // the hedge
+    !(z > PLOT.z1 - 0.45 && z < PLOT.z1 + 0.45 && Math.abs(x) < PLOT.x1 + 0.6) && // the hedge
     Math.hypot(x - 5.2, z - 13.6) > 0.6; // the swing tree
   const scatter = (n: number, seed: number, xr: number, z0: number, z1: number) => {
     const out: [number, number][] = [];
@@ -226,10 +225,6 @@ export function buildCalm(reduced: boolean): Side {
   lamp.position.set(-1.2, 0.6, 0);
   boat.add(hull, bow, mast, sail, lamp);
   group.add(boat);
-
-  // a hedge along the edge of the front lawn, with a gap for the path
-  hedge(-13, -1.6, 11.6, 0.9, 0.7, group);
-  hedge(1.6, 13, 11.6, 0.9, 0.7, group);
 
   // a tree with a swing, off the path in front of the porch ("do them anyway")
   const tree = new THREE.Group();
@@ -307,6 +302,8 @@ export function buildCalm(reduced: boolean): Side {
   group.add(flies);
 
   group.traverse((o) => (o.raycast = () => {}));
+  // what the water's mirror shows: the hills, the boat, the mill, the tree, the clouds (not the grass, nor the lake)
+  [...ridges.map((r) => group.children.find((c) => (c as THREE.Mesh).material === r.mat)!), mill, boat, tree, puffs, birds].forEach((o) => o?.traverse((x) => x.layers.enable(1)));
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), e = new THREE.Euler();
   const place = (t: number) => {
@@ -329,8 +326,11 @@ export function buildCalm(reduced: boolean): Side {
       if (reduced) return;
       time.value = t;
       sails.rotation.z = -t * ((12 * 2 * Math.PI) / 60); // 12 rpm
-      boat.position.y = 0.05 * Math.sin((2 * Math.PI * t) / 3);
-      boat.rotation.z = 0.04 * Math.sin((2 * Math.PI * t) / 3 + 0.8);
+      // the boat rides the same waves the lake shows
+      const pose = boatPose(boat.position.x, boat.position.z, boat.rotation.y, t, look.level.value);
+      boat.position.y = pose.y;
+      boat.rotation.z = pose.pitch;
+      boat.rotation.x = pose.roll;
       place(t);
       placeClouds(t);
       // the swing tree breathes in the wind
@@ -341,23 +341,16 @@ export function buildCalm(reduced: boolean): Side {
         a.setXYZ(i, flyBase[i * 3] + Math.sin(t * 0.4 + i) * 0.3, flyBase[i * 3 + 1] + Math.sin(t * 0.7 + i * 2) * 0.2, flyBase[i * 3 + 2] + Math.cos(t * 0.3 + i) * 0.3);
       }
       a.needsUpdate = true;
-      shimmerMat.opacity = (shimmer.userData.level ?? 0) * (0.75 + 0.25 * Math.sin(t * 1.3));
     },
     onPreset(pr) {
       const horizon = new THREE.Color(pr.skyHorizon);
       ridges.forEach((r) => r.mat.color.copy(r.base).lerp(horizon, r.haze).multiplyScalar(0.35 + 0.65 * Math.min(1, pr.hemi)));
-      // the lake mirrors the sky: horizon colour, a little deeper
-      lakeMat.color.set(pr.skyHorizon).lerp(new THREE.Color(pr.skyTop), 0.5).lerp(new THREE.Color("#1f4a5a"), 0.45).multiplyScalar(0.55 + 0.25 * Math.min(1, pr.hemi));
       meadowMat.color.copy(ridges[2].base).multiplyScalar(0.8);
       birdMat.color.set(pr.stars > 0.5 ? "#0c0d12" : "#2a2a30");
       // fireflies and the moon on the lake belong to the evening
       flyMat.opacity = pr.cityLights;
       flies.visible = pr.cityLights > 0.01;
-      // the moon on the lake at night, the sun's glint by day
-      shimmer.userData.level = pr.stars * 0.14 + pr.sun * 0.06;
-      shimmerMat.color.set(pr.stars > 0.5 ? "#cfd8ff" : "#fff2d6");
       puffMat.color.set(pr.skyHorizon).lerp(new THREE.Color("#ffffff"), 0.6).multiplyScalar(0.3 + 0.7 * Math.min(1, pr.hemi));
-      shimmerMat.opacity = shimmer.userData.level;
     },
   };
 }

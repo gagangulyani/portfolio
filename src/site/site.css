@@ -177,11 +177,11 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
   .house-bar .narrow { display: inline; }
   .house-bar .btn-beat { width: 2.6rem; padding: 0; justify-content: center; }
 }
-/* small phones: seven buttons in one row */
+/* small phones: eight buttons in one row */
 @media (max-width: 420px) {
-  .house-bar { gap: .3rem; padding-left: calc(.6rem + env(safe-area-inset-left)); padding-right: calc(.6rem + env(safe-area-inset-right)); }
-  .house-bar .btn { padding: 0 .7rem; }
-  .house-bar .btn-icon, .house-bar .btn-beat { width: 2.4rem; }
+  .house-bar { gap: .22rem; padding-left: calc(.5rem + env(safe-area-inset-left)); padding-right: calc(.5rem + env(safe-area-inset-right)); }
+  .house-bar .btn { padding: 0 .6rem; }
+  .house-bar .btn-icon, .house-bar .btn-beat { width: 2.25rem; }
 }
 /* touch screens, game style: move stick bottom-left, look stick bottom-right, above the bar */
 .house-stick {
@@ -222,6 +222,7 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .plan-studio { background: var(--felt); }
 /* the say-hi room sits behind the hallway: top row, middle */
 .plan-contact { grid-row: 1; grid-column: 2; background: #1f2b33; }
+.plan-stoa { grid-column: 1 / -1; background: #3b3326; }
 .plan-contact ~ .plan-room { grid-row: 2; }
 @media (min-width: 760px) { .house-map { left: 2rem; right: auto; bottom: 5.25rem; width: 24rem; } }
 .house-map { max-height: calc(100% - 10rem); overflow-y: auto; }
@@ -425,6 +426,18 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 .aim-act { z-index: 3; padding: .55rem 1rem; min-height: 2.75rem; font: inherit; font-size: .9rem; cursor: pointer; }
 .aim-act svg { color: var(--brass-2); }
 @media (prefers-reduced-motion: no-preference) { .aim-prompt, .aim-act { animation: aim-in .15s ease both; } }
+/* holding E: a ring fills round the dot, and a bar under the prompt */
+.reticle.on::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  background: conic-gradient(var(--brass-2) calc(var(--hold, 0) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 10px, #000 11px); mask: radial-gradient(circle, transparent 10px, #000 11px);
+}
+.aim-prompt, .aim-act { overflow: hidden; }
+.hold-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--brass-2); transform-origin: left; transform: scaleX(0); }
+.aim-act { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* the weather's icon turns in as the sky changes */
+@media (prefers-reduced-motion: no-preference) { .wx-icon { animation: wx-in .6s ease both; } }
+@keyframes wx-in { from { opacity: 0; transform: rotate(-40deg) scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes aim-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* ---- a phone's first visit: a ring on each stick until it is used ---- */

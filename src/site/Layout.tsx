@@ -16,6 +16,7 @@ const roomName: Record<RoomId, string> = {
   studio: "the studio",
   mosh: "the pit",
   contact: "the say-hi room",
+  stoa: "the Stoa",
 };
 
 /** The room the visitor was in before opening a page, if they came from the house. */
