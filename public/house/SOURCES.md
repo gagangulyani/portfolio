@@ -39,3 +39,13 @@ All from [Poly Haven](https://polyhaven.com), licensed [CC0 1.0](https://creativ
 | lantern | [brass_diya_lantern](https://polyhaven.com/a/brass_diya_lantern) | CC0 1.0 |
 | ceramic-vase | [ceramic_vase_01](https://polyhaven.com/a/ceramic_vase_01) | CC0 1.0 |
 | bowl | [wooden_bowl_01](https://polyhaven.com/a/wooden_bowl_01) | CC0 1.0 |
+
+## Portrait busts in the Stoa
+
+3D scans of plaster casts in the Royal Cast Collection, [SMK – Statens Museum for Kunst](https://open.smk.dk), Copenhagen, released under the [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/). Decimated to 30k triangles and meshopt-compressed.
+
+| file | source | licence |
+|---|---|---|
+| bust-zeno | [KAS745, Portrait of Zeno of Citium](https://open.smk.dk/artwork/image/KAS745) (cast of the bust in Naples) | Public Domain Mark 1.0 |
+| bust-chrysippus | [KAS602, Portrait of Chrysippus](https://open.smk.dk/artwork/image/KAS602) (Brucciani cast of the British Museum's) | Public Domain Mark 1.0 |
+| bust-marcus | [KAS1133/1, Marcus Aurelius from the equestrian statue on the Capitol](https://open.smk.dk/artwork/image/KAS1133-1) | Public Domain Mark 1.0 |

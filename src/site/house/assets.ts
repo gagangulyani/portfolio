@@ -16,6 +16,8 @@ export type ModelOpts = {
   height?: number;
   /** casts and receives the sun's shadow (default true) */
   shadow?: boolean;
+  /** drawn in this material instead of the file's own (a scan that carries no colour) */
+  material?: THREE.Material;
 };
 
 export type SurfaceOpts = {
@@ -95,6 +97,7 @@ export class Assets {
         if ((o as THREE.Mesh).isMesh) {
           o.castShadow = shadow;
           o.receiveShadow = shadow;
+          if (opts.material) (o as THREE.Mesh).material = opts.material;
         }
       });
       if (opts.height) {

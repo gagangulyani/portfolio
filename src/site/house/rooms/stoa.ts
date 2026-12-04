@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { surface, uvMetres } from "../assets";
+import { model, surface, uvMetres } from "../assets";
 import { sign } from "../kit";
 import { BACK_GATE, COLUMNS, LEDGE_Y, PLOT, RIVER, STOA, TRAIL, trailHeight } from "../outdoor";
 import { STOA_BAYS, STOA_PLAQUE } from "../../stoic";
@@ -46,40 +46,30 @@ function panel(text: string, by: string, w: number, h: number) {
 }
 
 /** A herm: a squared stone pillar with a head on it and a name cut in its face. */
+/**
+ * Portraits that survive, from 3D scans of the Royal Cast Collection's plaster casts (SMK, Copenhagen; public domain):
+ * Zeno (KAS745, after the bust in Naples), Chrysippus (KAS602, after the British Museum's) and Marcus Aurelius
+ * (KAS1133/1, after the equestrian statue on the Capitol). No likeness of Cleanthes or Epictetus survives, and no
+ * free scan of Seneca's (the Berlin double herm), so their herms carry only their names.
+ */
+const BUSTS: Record<string, string> = { "Zeno of Citium": "bust-zeno", Chrysippus: "bust-chrysippus", "Marcus Aurelius": "bust-marcus" };
+
+/** A herm: a marble shaft with the name, and the philosopher's portrait on it where one survives. */
 function herm(name: string, marble: THREE.Material) {
   const g = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.25, 0.42), marble);
   shaft.position.y = 0.625;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.16, 12), marble);
-  neck.position.y = 1.33;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), marble);
-  head.scale.set(0.9, 1.15, 1);
-  head.position.y = 1.55;
-  // a full beard, as on the old busts of philosophers
-  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), marble);
-  beard.scale.set(1, 1.2, 0.8);
-  beard.position.set(0, 1.42, 0.07);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), marble);
+  cap.position.y = 1.28;
   const label = sign([{ text: name, font: "600 64px 'Instrument Sans', sans-serif", color: "#3b342c", y: 0.5 }], 0.38, 0.1, "#ece6da", 512);
   label.position.set(0, 0.95, 0.212);
-  // a face: brow, nose and moustache, and hair over the crown and the back of the head
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.06), marble);
-  brow.position.set(0, 1.6, 0.14);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.09, 4), marble);
-  nose.rotation.x = Math.PI / 2 + 0.35;
-  nose.position.set(0, 1.535, 0.175);
-  const tache = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 3, 6), marble);
-  tache.rotation.z = Math.PI / 2;
-  tache.position.set(0, 1.485, 0.16);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), marble);
-  hair.scale.set(0.95, 1.1, 1.05);
-  hair.position.set(0, 1.57, -0.025);
-  for (const sx of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), marble);
-    ear.scale.set(0.5, 1, 0.8);
-    ear.position.set(sx * 0.152, 1.55, 0.0);
-    g.add(ear);
+  g.add(shaft, cap, label);
+  const bust = BUSTS[name];
+  if (bust) {
+    const head = model(bust, { height: 0.7, material: marble });
+    head.position.y = 1.31;
+    g.add(head);
   }
-  g.add(shaft, neck, head, beard, brow, nose, tache, hair, label);
   return g;
 }
 
