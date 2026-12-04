@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { surface, uvTimes } from "../assets";
 import { impostorMesh, jacaranda } from "../impostor";
+import { castOnGround, groundMaterial } from "../ground";
+import { southHill, treeCrown } from "./calm";
 import { FOOT, LEDGE, LEDGE_Y, RIVER, SLOPE, TRAIL, trailHeight } from "../outdoor";
 import type { Preset } from "../daylight";
 import { hash } from "../life";
@@ -164,7 +166,7 @@ export function buildMountains(): Side {
   group.name = "mountains";
 
   // the valley floor out to the mountains, open where the river runs
-  const floorMat = hazy(surface("lawn", { color: "#93ad7a", tile: 6 }), 0.9);
+  const floorMat = groundMaterial(hazy(surface("lawn", { color: "#93ad7a", tile: 6 }), 0.9));
   const south = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(1400, 700), 1400, 700), floorMat);
   south.rotation.x = -Math.PI / 2;
   south.position.set(0, -0.07, RIVER.south + 350);
@@ -174,7 +176,7 @@ export function buildMountains(): Side {
   group.add(south, north);
 
   // the north mountain, with the trail's bench and the ledge in it
-  const rock = hazy(surface("rock", { color: "#ffffff", tile: 5, normal: 0.3, bumpsOnly: true }));
+  const rock = groundMaterial(hazy(surface("rock", { color: "#ffffff", tile: 5, normal: 0.3, bumpsOnly: true })));
   rock.vertexColors = true;
   // the rock photo is too dark to carry colour: its bumps stay, the paint (grass, rock, snow) is the colour
   const ng = grid(-140, 140, -190, FOOT + 0.5, 2.5, northHeight);
@@ -202,9 +204,12 @@ export function buildMountains(): Side {
     const x = (hash(81, i) - 0.5) * 260, z = (hash(82, i) - 0.5) * 220 - 20;
     const clear = Math.abs(x) < 34 && z > -48 && z < 44; // the plot, the meadow, the river crossing, the trail
     const river = z < RIVER.south + 2 && z > RIVER.north - 2;
-    if (!clear && !river && northHeight(x, z) < 1) trees.push([x, 0, z]);
+    // standing on the ground where it is: the south hills rise under some of them
+    if (!clear && !river && northHeight(x, z) < 1) trees.push([x, southHill(x, z) - 0.15, z]);
   }
-  group.add(impostorMesh(jacaranda(), trees, trees.map((_, i) => 0.3 + hash(83, i) * 0.15), trees.map((_, i) => hash(84, i) * 6.28)));
+  const treeScale = trees.map((_, i) => 0.3 + hash(83, i) * 0.15);
+  group.add(impostorMesh(jacaranda(), trees, treeScale, trees.map((_, i) => hash(84, i) * 6.28)));
+  castOnGround(trees.map(([x, , z], i) => treeCrown(x, z, treeScale[i])));
 
   // scrub and small trees clinging to the mountain's lower slopes, clear of the trail and the ledge
   const bush: [number, number, number][] = [];
@@ -222,7 +227,9 @@ export function buildMountains(): Side {
     if (hash(87, i) > 1 - y / 70) continue;
     bush.push([x, y - 0.3, z]);
   }
-  group.add(impostorMesh(jacaranda(), bush, bush.map((_, i) => 0.09 + hash(88, i) * 0.1), bush.map((_, i) => hash(89, i) * 6.28)));
+  const bushScale = bush.map((_, i) => 0.09 + hash(88, i) * 0.1);
+  group.add(impostorMesh(jacaranda(), bush, bushScale, bush.map((_, i) => hash(89, i) * 6.28)));
+  castOnGround(bush.map(([x, , z], i) => treeCrown(x, z, bushScale[i])));
 
   group.traverse((o) => {
     o.raycast = () => {};

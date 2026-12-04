@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { surface, uvTimes } from "../assets";
 import { impostorMesh, jacaranda } from "../impostor";
+import { castOnGround, groundMaterial } from "../ground";
 import type { Preset } from "../daylight";
 import type { V3 } from "../kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -25,6 +26,12 @@ const smooth = (a: number, b: number, x: number) => {
  * The rolling hills south of the lake, past the meadow's long grass: a first low rise (the windmill's), then
  * higher downs behind it, easing out to the valley floor at the sides.
  */
+/** A jacaranda card at (x, z) drawn `scale` times its baked size, as the crown that shades the ground. */
+export function treeCrown(x: number, z: number, scale: number) {
+  const { width, height } = jacaranda();
+  return { x, z, r: width * scale * 0.3, h: height * scale * 0.62 };
+}
+
 export function southHill(x: number, z: number) {
   if (z < 42) return 0;
   const near = smooth(42, 64, z) * (4 + 3 * Math.sin(x * 0.045 + 1.3) + 2 * Math.sin(x * 0.11 - z * 0.05));
@@ -109,7 +116,7 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
   group.name = "calm";
 
   // meadow from the front lawn out to the hills
-  const meadowMat = surface("lawn", { color: "#93ad7a", tile: 6 });
+  const meadowMat = groundMaterial(surface("lawn", { color: "#93ad7a", tile: 6 }));
   const meadow = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(200, 80), 200, 80), meadowMat);
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.set(0, -0.03, 51.9);
@@ -230,6 +237,7 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
   // a jacaranda (the baked card), its low limbs at about 3 m
   const bark = new THREE.MeshStandardMaterial({ color: "#4a3626", roughness: 1 });
   tree.add(impostorMesh(jacaranda(), [[0, 0, 0]], [0.34], [0.6]));
+  castOnGround([treeCrown(5.2, 13.6, 0.34)]);
   const swing = new THREE.Group();
   swing.position.set(-1.6, 2.95, 0);
   const rope = new THREE.MeshStandardMaterial({ color: "#d8cbb5", roughness: 1 });

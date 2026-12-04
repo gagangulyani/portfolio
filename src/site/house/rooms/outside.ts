@@ -4,6 +4,8 @@ import { hedgeMaterial, impostorMesh, jacaranda } from "../impostor";
 import type { V3 } from "../kit";
 import type { Preset } from "../daylight";
 import { TREES } from "../outdoor";
+import { castOnGround, groundMaterial } from "../ground";
+import { treeCrown } from "./calm";
 
 // Around the house: a lawn, trees beyond the walls, the garden behind the glass room, and stars.
 
@@ -101,7 +103,7 @@ export function buildOutside() {
   group.name = "outside";
   const r = rng(42);
 
-  const lawn = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(28, 28), 28, 28), surface("lawn", { color: "#a9c792", tile: 2.5 }));
+  const lawn = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(28, 28), 28, 28), groundMaterial(surface("lawn", { color: "#a9c792", tile: 2.5 })));
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(0, -0.02, -2);
   group.add(lawn);
@@ -111,6 +113,7 @@ export function buildOutside() {
   const treeAt: V3[] = TREES.map(([x, z]) => [x, 0, z]);
   const tall = treeAt.map((_, i) => (i >= 12 ? 0.22 + r() * 0.03 : 0.28 + r() * 0.1));
   group.add(impostorMesh(jacaranda(), treeAt, tall, treeAt.map(() => r() * Math.PI * 2)));
+  castOnGround(treeAt.map(([x, , z], i) => treeCrown(x, z, tall[i])));
 
   group.add(northGarden(rng(11)));
 

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { lightVolume, roomBoxFor, type Box } from "./shaft";
 import type { V3 } from "./kit";
 import { DAY_SECONDS, hourAt, moonDir, moonPhase, sunDir as sunAt, cyclePreset, sunAltitude, lightsLevel } from "./sky/daycycle";
+import { groundUniforms, paintGroundShade } from "./ground";
 import { WEATHER, applyWeather, easeWeather, weatherAt, type Weather, type WeatherMode } from "./sky/weather";
 import { lightning } from "./life";
 
@@ -441,6 +442,7 @@ export class Daylight {
     this.sun.position.set(...sh.position);
     this.sun.target.position.set(...sh.target);
     this.sun.target.updateMatrixWorld();
+    groundUniforms.shadeCentre.value.set(...this.mid);
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -sh.half;
     cam.right = cam.top = sh.half;
@@ -484,6 +486,8 @@ export class Daylight {
       this.lastSun.copy(dir);
       this.renderer.shadowMap.needsUpdate = true;
     }
+    // and the trees' painted shadows out on the open ground (they redraw only once it has moved two degrees)
+    paintGroundShade(p.sunDir);
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemi;
