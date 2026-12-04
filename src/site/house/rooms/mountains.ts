@@ -3,7 +3,7 @@ import { surface, uvTimes } from "../assets";
 import { impostorMesh, jacaranda } from "../impostor";
 import { castOnGround, groundMaterial } from "../ground";
 import { southHill, treeCrown } from "./calm";
-import { FOOT, LEDGE, LEDGE_Y, RIVER, SLOPE } from "../outdoor";
+import { FOOT, LEDGE, LEDGE_Y, RIVER, SLOPE, addObstacles, setTerrain } from "../outdoor";
 import { FOOTPRINTS, trailGap, trailGround } from "../trail";
 import type { Preset } from "../daylight";
 import { hash } from "../life";
@@ -192,14 +192,23 @@ export function demHeight(data: Int16Array, x: number, z: number) {
   return h * DEM.vertical;
 }
 
+/** The ring of real mountains reaches from here to there round the valley. */
+export const RING = { r0: 210, r1: 640 };
+/**
+ * The ring's ground at (x, z), at `k` (0 at its inner edge, 1 at its outer): the real ground rising from the valley
+ * floor, with crags and gullies finer than its own points laid on the steep and high parts. Walking and drawing
+ * both use it, so your feet stay on what you see.
+ */
+export function ringHeight(data: Int16Array, x: number, z: number, k = (Math.hypot(x, z) - RING.r0) / (RING.r1 - RING.r0)) {
+  if (k <= 0) return 0;
+  const h = Math.max(0, demHeight(data, x, z)) * smooth(0, 0.16, k);
+  return h + (ridged(x * 0.045, z * 0.045, 3) - 0.4) * 7 * smooth(15, 70, h);
+}
+
 /** The ring of real mountains from r0 to r1 round the valley, on a polar grid, rising from the valley floor at r0. */
 function realRing(data: Int16Array, r0: number, r1: number, segs: number, rings: number) {
   const pos: number[] = [], idx: number[] = [], ao: number[] = [], uv: number[] = [];
-  // the real ground, with crags and gullies finer than its own points laid on the steep and high parts
-  const yAt = (x: number, z: number, k: number) => {
-    const h = Math.max(0, demHeight(data, x, z)) * smooth(0, 0.16, k);
-    return h + (ridged(x * 0.045, z * 0.045, 3) - 0.4) * 7 * smooth(15, 70, h);
-  };
+  const yAt = (x: number, z: number, k: number) => ringHeight(data, x, z, k);
   for (let j = 0; j <= rings; j++) {
     // rows closer together near the inside edge, where the slopes are seen closest
     const k = (j / rings) ** 1.25;
@@ -252,7 +261,13 @@ function aerial<T extends THREE.Material>(mat: T, density = 1): T {
   return mat;
 }
 
+/** All the open ground's height: the near mountain, the hills to the south, and the far ring once it is here. */
+function ground(data: Int16Array | null) {
+  return (x: number, z: number) => Math.max(northHeight(x, z), southHill(x, z), data ? ringHeight(data, x, z) : 0);
+}
+
 export function buildMountains(): Side {
+  setTerrain(ground(null));
   const group = new THREE.Group();
   group.name = "mountains";
 
@@ -307,7 +322,10 @@ export function buildMountains(): Side {
   fetch(`${import.meta.env.BASE_URL}${DEM.file}`)
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((buf) => {
-      const g = realRing(new Int16Array(buf), 210, 640, 420, 70);
+      const data = new Int16Array(buf);
+      // and now you can walk up their lower slopes too
+      setTerrain(ground(data));
+      const g = realRing(data, RING.r0, RING.r1, 420, 70);
       // snow above about 2,800 m real, forest up to about 2,300 m
       paint(g, 98, FAR, 56);
       const col = g.attributes.color as THREE.BufferAttribute, ao = g.userData.ao as number[];
@@ -336,6 +354,8 @@ export function buildMountains(): Side {
   const treeScale = trees.map((_, i) => 0.3 + hash(83, i) * 0.15);
   group.add(impostorMesh(jacaranda(), trees, treeScale, trees.map((_, i) => hash(84, i) * 6.28)));
   castOnGround(trees.map(([x, , z], i) => treeCrown(x, z, treeScale[i])));
+  // their trunks are solid: you walk round them
+  addObstacles(trees.map(([x, , z], i): [number, number, number] => [x, z, 0.35 + treeScale[i] * 0.6]));
 
   // scrub and small trees clinging to the mountain's lower slopes, clear of the trail and the ledge
   const bush: [number, number, number][] = [];

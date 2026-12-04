@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { northHeight } from "./rooms/mountains";
+import { southHill } from "./rooms/calm";
 import { EYE, floorAt, reachable, roomAt, setRiverOpen } from "./plan";
-import { LEDGE, LEDGE_Y, RIVER, TREES, inHouse, outdoorFloor, partLevel, spineRoute, wallHeight } from "./outdoor";
+import { LEDGE, LEDGE_Y, RIVER, TREES, inHouse, outdoorFloor, partLevel, setTerrain, spineRoute, wallHeight } from "./outdoor";
 import { FLIGHTS, LANDINGS } from "./trail";
 
 const walkable = (pts: [number, number, number][], open: boolean) => {
@@ -20,6 +22,7 @@ const walkable = (pts: [number, number, number][], open: boolean) => {
 };
 
 describe("outside", () => {
+  beforeAll(() => setTerrain((x, z) => Math.max(northHeight(x, z), southHill(x, z))));
   it("knows the house from the garden", () => {
     expect(inHouse(0, 0)).toBe(true);
     expect(inHouse(0, -7)).toBe(true); // the garden room

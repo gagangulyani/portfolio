@@ -3,7 +3,7 @@
 // mountain, and the ledge the Stoa stands on. Pure data and functions; heights are the ground under your feet.
 // x runs east, z south (north is -z), y up.
 
-import { FLIGHTS, TRAIL_TOP, trailFloor, trailGround } from "./trail";
+import { FLIGHTS, TRAIL_TOP, inFootprint, trailFloor } from "./trail";
 
 export type P3 = [number, number, number];
 
@@ -65,6 +65,55 @@ function blockedOnLawn(x: number, z: number) {
 
 const flat = (feet: number, y: number) => (Math.abs(feet - y) < 0.6 ? y : null);
 
+// ---------- the open ground ----------
+// Past the house's plot, the river and the trail, you can walk anywhere the ground lets you: up the hills, along
+// the valley, to the foot of the mountains, until it grows too steep to climb.
+// the ground's heights, sampled every half metre into tiles as they are first walked on, and read between them:
+// the scene's height function is too costly to call several times a step
+const CELL = 0.5, TILE = 32;
+let source: (x: number, z: number) => number = () => 0;
+let tiles = new Map<number, Float32Array>();
+function sample(i: number, j: number) {
+  const ti = Math.floor(i / TILE), tj = Math.floor(j / TILE), key = ti * 100003 + tj;
+  let t = tiles.get(key);
+  if (!t) {
+    t = new Float32Array(TILE * TILE);
+    for (let b = 0; b < TILE; b++) for (let a = 0; a < TILE; a++) t[b * TILE + a] = source((ti * TILE + a) * CELL, (tj * TILE + b) * CELL);
+    tiles.set(key, t);
+  }
+  return t[(j - tj * TILE) * TILE + (i - ti * TILE)];
+}
+function terrain(x: number, z: number) {
+  const u = x / CELL, v = z / CELL, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  return sample(i, j) * (1 - fu) * (1 - fv) + sample(i + 1, j) * fu * (1 - fv) + sample(i, j + 1) * (1 - fu) * fv + sample(i + 1, j + 1) * fu * fv;
+}
+/** The open ground's height at (x, z): the scene sets it (the mountains, the hills); flat until it does. */
+export function setTerrain(f: (x: number, z: number) => number) {
+  source = f;
+  tiles = new Map();
+}
+const obstacles: [number, number, number][] = [
+  // the windmill's tower
+  [-26, 50, 2.2],
+];
+/** Things standing on the open ground that you walk round: (x, z, radius). */
+export function addObstacles(list: [number, number, number][]) {
+  obstacles.push(...list);
+}
+/** The steepest ground you can walk up (rise over run): about 37 degrees. */
+export const MAX_SLOPE = 0.75;
+/** How far out the world goes, from the house: past the foot of the mountains, where no path leads. */
+export const WORLD_R = 520;
+
+function openGround(x: number, z: number, feet: number): number | null {
+  if (x * x + z * z > WORLD_R * WORLD_R) return null;
+  if (obstacles.some(([ox, oz, r]) => (x - ox) ** 2 + (z - oz) ** 2 < r * r)) return null;
+  const h = terrain(x, z), e = 0.4;
+  const gx = (terrain(x + e, z) - terrain(x - e, z)) / (2 * e), gz = (terrain(x, z + e) - terrain(x, z - e)) / (2 * e);
+  if (gx * gx + gz * gz > MAX_SLOPE * MAX_SLOPE) return null;
+  return flat(feet, h);
+}
+
 /** Ground height at (x, z) outside the house reachable from feet height `feet`, or null. `open`: the river is parted. */
 export function outdoorFloor(x: number, z: number, feet: number, open: boolean): number | null {
   if (inHouse(x, z)) return null;
@@ -73,10 +122,11 @@ export function outdoorFloor(x: number, z: number, feet: number, open: boolean):
     if (within(x, z, COLUMNS, 0.45) || within(x, z, STOA.herms.map((hx) => [hx, STOA.hermZ] as [number, number]), 0.45)) return null;
     return flat(feet, LEDGE_Y);
   }
-  if (z < FOOT + 1) {
+  if (z < FOOT + 6) {
     const t = trailFloor(x, z, feet);
     if (t !== null) return t;
-    if (z < FOOT) return null;
+    // the trail's walls: not to be climbed over from beside it
+    if (inFootprint(x, z)) return null;
   }
   // the gap in the river, while it is open
   if (z < RIVER.south && z > RIVER.north) {
@@ -84,21 +134,20 @@ export function outdoorFloor(x: number, z: number, feet: number, open: boolean):
     const h = bedHeight(z);
     return Math.abs(h - feet) < 0.6 ? h : null;
   }
-  // everything else is level ground
-  if (Math.abs(feet) >= 0.6) return null;
-  // the valley north of the river, and the meadow between the back gate and the river
-  if (z <= RIVER.north && z >= FOOT) return Math.abs(x) <= 30 && trailGround(x, z, 0) < 0.3 ? 0 : null;
-  if (z >= RIVER.south && z < PLOT.z0 - 0.7) return Math.abs(x) <= 40 ? 0 : null;
+  // the valley north of the river, and the meadow between the back gate and the river: open ground
+  if (z <= RIVER.north || (z >= RIVER.south && z < PLOT.z0 - 0.7)) return openGround(x, z, feet);
   // through the gates
+  // beside the plot, outside its hedge: open ground
+  if (x < PLOT.x0 - 0.7 || x > PLOT.x1 + 0.7) return openGround(x, z, feet);
   if (z >= PLOT.z0 - 0.7 && z <= PLOT.z0 + 0.7) return Math.abs(x - BACK_GATE.x) < BACK_GATE.half - 0.2 ? 0 : null;
   if (z >= PLOT.z1 - 0.5 && z <= PLOT.z1 + 0.5) return Math.abs(x - FRONT_GATE.x) < FRONT_GATE.half - 0.4 ? 0 : null;
-  // the meadow in front, round the lake
+  // the meadow in front, round the lake, and on into the hills
   if (z > PLOT.z1) {
-    if (Math.abs(x) > 30 || z > 40) return null;
     if (((x - LAKE.x) / LAKE.rx) ** 2 + ((z - LAKE.z) / LAKE.rz) ** 2 < 1) return null;
     if (within(x, z, [SWING_TREE], 0.5)) return null;
-    return 0;
+    return openGround(x, z, feet);
   }
+
   // the lawn round the house
   if (x < PLOT.x0 + 0.7 || x > PLOT.x1 - 0.7) return null;
   if (nearHouse(x, z) || blockedOnLawn(x, z)) return null;

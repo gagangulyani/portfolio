@@ -32,3 +32,11 @@ describe("the house's music", () => {
     expect(nextTrack(a, 0, -1)).toBe(11);
   });
 });
+
+describe("the track titles", () => {
+  it("are the released titles, punctuation and all (as Apple Music lists them)", () => {
+    const titles = albums.flatMap((a) => a.tracks.map((t) => t.title));
+    for (const t of ["am i dreaming?", "life is love, love is life, and all that jazz", "feeling emo, ttyl (feat. Yoshi the Exile)", "Drama, Books and Screen (Gagan Deep Singh Remix)"]) expect(titles).toContain(t);
+    for (const t of titles) expect(t).not.toMatch(/[_:]/);
+  });
+});

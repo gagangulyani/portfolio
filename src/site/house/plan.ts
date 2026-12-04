@@ -150,7 +150,9 @@ export function isWalkable(x: number, z: number, feetY: number): boolean {
 }
 
 /** Can you walk from one eye position to another? Grid search in `step` m cells, moving only where `floorAt` allows. */
-export function reachable(from: V3, to: V3, step = 0.1): boolean {
+/** Can you walk from `from` to `to`? Searched on a `step` grid within `bound` metres of the house (the open ground
+ * goes on for hundreds of metres; the questions asked are about the house, the river and the trail). */
+export function reachable(from: V3, to: V3, step = 0.1, bound = 90): boolean {
   const cell = (v: number) => Math.round(v / step);
   // the floor under an eye position (outside it can be any height: the trail, the ledge)
   const level = (p: V3) => floorAt(p[0], p[2], p[1] - EYE) ?? (p[1] - EYE > 1.6 ? UP : 0);
@@ -164,6 +166,7 @@ export function reachable(from: V3, to: V3, step = 0.1): boolean {
     if (x === goal.x && z === goal.z && Math.abs(y - goal.y) < 0.01) return true;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, nz = z + dz;
+      if (Math.abs(nx * step) > bound || Math.abs(nz * step) > bound) continue;
       const ny = floorAt(nx * step, nz * step, y);
       if (ny === null) continue;
       const k = key(nx, nz, ny);

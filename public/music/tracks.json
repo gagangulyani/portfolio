@@ -149,19 +149,19 @@
    },
    {
     "n": 12,
-    "title": "feeling emo: ttyl (feat. Yoshi the Exile)",
+    "title": "feeling emo, ttyl (feat. Yoshi the Exile)",
     "file": "music/audio/chaos-theory/12.m4a",
     "seconds": 96.8
    }
   ]
  },
  {
-  "album": "Drama: Books and Screen (Remix)",
+  "album": "Drama, Books and Screen (Remix)",
   "slug": "drama-books-and-screen-remix",
   "tracks": [
    {
     "n": 1,
-    "title": "Drama: Books and Screen (Gagan Deep Singh Remix)",
+    "title": "Drama, Books and Screen (Gagan Deep Singh Remix)",
     "file": "music/audio/drama-books-and-screen-remix/01.m4a",
     "seconds": 147.6
    }
@@ -299,7 +299,7 @@
    },
    {
     "n": 6,
-    "title": "life is love: love is life: and all that jazz",
+    "title": "life is love, love is life, and all that jazz",
     "file": "music/audio/i-saw-magic-and-kept-it/06.m4a",
     "seconds": 115.2
    },
