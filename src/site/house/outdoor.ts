@@ -3,6 +3,8 @@
 // mountain, and the ledge the Stoa stands on. Pure data and functions; heights are the ground under your feet.
 // x runs east, z south (north is -z), y up.
 
+import { FLIGHTS, TRAIL_TOP, trailFloor, trailGround } from "./trail";
+
 export type P3 = [number, number, number];
 
 /** Inside the house's outer walls (the house has its own walk map). */
@@ -41,33 +43,15 @@ export function bedHeight(z: number) {
 /** The north mountain's foot, and its slope (metres up per metre north) that the trail climbs across. */
 export const FOOT = -44;
 export const SLOPE = 1.5;
-export const LEDGE_Y = 30;
+export const LEDGE_Y = TRAIL_TOP;
+/** Where the path from the river turns in to the foot of the steps, clear of the first flight's bank. */
+export const TRAIL_APPROACH: P3 = [-12.5, 0, -41.2];
 /** The ledge the Stoa stands on: z0 its open (south) edge, z1 the cliff behind it. */
 export const LEDGE = { x0: -17, x1: 17, z0: -64.3, z1: -73.4 };
-/** The trail: four legs across the slope, three switchbacks, from the mountain's foot to the ledge. */
-export const TRAIL: P3[] = [[-10, 0, -44], [10, 7.5, -49], [-10, 15, -54], [10, 22.5, -59], [-10, 30, -64]];
-const TRAIL_HALF = 0.8;
-/** The flat stone landing at each turn of the trail: this far either side of the turn in x, and in z. */
-export const LANDING = { hx: 1.1, hz: 1.0 };
-/** Is (x, z) on one of the trail's landings (grown by `grow` metres all round)? */
-export function onLanding(x: number, z: number, grow = 0) {
-  return TRAIL.slice(1, -1).some(([tx, , tz]) => Math.abs(x - tx) <= LANDING.hx + grow && Math.abs(z - tz) <= LANDING.hz + grow);
-}
-
-/** The trail's height where it crosses `z`: the slope's height, from the foot to the ledge. */
-export function trailHeight(z: number) {
-  return Math.min(LEDGE_Y, Math.max(0, SLOPE * (FOOT - z)));
-}
-
 /** The Stoa's columns and herms, which you walk round. */
 export const STOA = { z: -69, front: -66, back: -72, half: 15, columns: 12, herms: [-10, -5, 0, 5, 10], hermZ: -71.2 };
 export const COLUMNS: [number, number][] = Array.from({ length: STOA.columns }, (_, i) => [-STOA.half + (i * 2 * STOA.half) / (STOA.columns - 1), STOA.front]);
 
-const segDist = (x: number, z: number, a: P3, b: P3) => {
-  const dx = b[0] - a[0], dz = b[2] - a[2];
-  const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - (a[0] + dx * t), z - (a[2] + dz * t));
-};
 const within = (x: number, z: number, pts: [number, number][], r: number) => pts.some(([px, pz]) => Math.hypot(x - px, z - pz) < r);
 
 /** In the way on the lawn: trees, the deck's posts, the basin, the garden's low hedge. */
@@ -89,14 +73,9 @@ export function outdoorFloor(x: number, z: number, feet: number, open: boolean):
     if (within(x, z, COLUMNS, 0.45) || within(x, z, STOA.herms.map((hx) => [hx, STOA.hermZ] as [number, number]), 0.45)) return null;
     return flat(feet, LEDGE_Y);
   }
-  if (z < FOOT + TRAIL_HALF) {
-    for (const [tx, ty, tz] of TRAIL.slice(1, -1))
-      if (Math.abs(x - tx) <= LANDING.hx && Math.abs(z - tz) <= LANDING.hz && Math.abs(ty - feet) < 0.6) return ty;
-    for (let i = 1; i < TRAIL.length; i++)
-      if (segDist(x, z, TRAIL[i - 1], TRAIL[i]) <= TRAIL_HALF) {
-        const h = trailHeight(z);
-        if (Math.abs(h - feet) < 0.6) return h;
-      }
+  if (z < FOOT + 1) {
+    const t = trailFloor(x, z, feet);
+    if (t !== null) return t;
     if (z < FOOT) return null;
   }
   // the gap in the river, while it is open
@@ -108,7 +87,7 @@ export function outdoorFloor(x: number, z: number, feet: number, open: boolean):
   // everything else is level ground
   if (Math.abs(feet) >= 0.6) return null;
   // the valley north of the river, and the meadow between the back gate and the river
-  if (z <= RIVER.north && z >= FOOT) return Math.abs(x) <= 30 ? 0 : null;
+  if (z <= RIVER.north && z >= FOOT) return Math.abs(x) <= 30 && trailGround(x, z, 0) < 0.3 ? 0 : null;
   if (z >= RIVER.south && z < PLOT.z0 - 0.7) return Math.abs(x) <= 40 ? 0 : null;
   // through the gates
   if (z >= PLOT.z0 - 0.7 && z <= PLOT.z0 + 0.7) return Math.abs(x - BACK_GATE.x) < BACK_GATE.half - 0.2 ? 0 : null;
@@ -134,13 +113,15 @@ const NODES: Record<string, P3> = {
   e1: [10.2, 0, 4.4], e2: [10.2, 0, -12],
   garden: [0.1, 0, -12], hedgeGap: [0.1, 0, -14.2], backGate: [0, 0, -16],
   bank: [0, 0, -24.8], bed1: [0, RIVER.bed, RIVER.south - RIVER.bank - 0.1], bed2: [0, RIVER.bed, RIVER.north + RIVER.bank + 0.1], far: [0, 0, -39.2],
-  t0: TRAIL[0], t1: TRAIL[1], t2: TRAIL[2], t3: TRAIL[3], t4: TRAIL[4],
-  ledge: [-10, LEDGE_Y, -65], porchOfStoa: [-1.5, LEDGE_Y, -64.9],
+  // the path round the west end of the bank the first flight is built on, to the foot of the steps
+  approach: TRAIL_APPROACH,
+  ...Object.fromEntries(FLIGHTS.flatMap((f, i) => [[`f${i}a`, f.a], [`f${i}b`, f.b]])),
+  ledge: [-10, LEDGE_Y, -65], porchOfStoa: [0, LEDGE_Y, -64.9],
   frontGate: [0, 0, 11.6], meadow: [0, 0, 14],
 };
 const EDGES: [string, string][] = [
   ["porch", "w1"], ["w1", "w2"], ["w2", "garden"], ["porch", "e1"], ["e1", "e2"], ["e2", "garden"], ["garden", "hedgeGap"], ["hedgeGap", "backGate"],
-  ["backGate", "bank"], ["bank", "bed1"], ["bed1", "bed2"], ["bed2", "far"], ["far", "t0"], ["t0", "t1"], ["t1", "t2"], ["t2", "t3"], ["t3", "t4"], ["t4", "ledge"], ["ledge", "porchOfStoa"],
+  ["backGate", "bank"], ["bank", "bed1"], ["bed1", "bed2"], ["bed2", "far"], ["far", "approach"], ["approach", "f0a"], ...FLIGHTS.flatMap((_, i): [string, string][] => [[`f${i}a`, `f${i}b`], ...(i < FLIGHTS.length - 1 ? [[`f${i}b`, `f${i + 1}a`] as [string, string]] : [])]), [`f${FLIGHTS.length - 1}b`, "ledge"], ["ledge", "porchOfStoa"],
   ["porch", "frontGate"], ["frontGate", "meadow"],
 ];
 

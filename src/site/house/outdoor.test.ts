@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EYE, floorAt, reachable, roomAt, setRiverOpen } from "./plan";
-import { LEDGE, LEDGE_Y, RIVER, TRAIL, TREES, inHouse, outdoorFloor, partLevel, spineRoute, trailHeight, wallHeight } from "./outdoor";
+import { LEDGE, LEDGE_Y, RIVER, TREES, inHouse, outdoorFloor, partLevel, spineRoute, wallHeight } from "./outdoor";
+import { FLIGHTS, LANDINGS } from "./trail";
 
 const walkable = (pts: [number, number, number][], open: boolean) => {
   // every 10 cm along the route there is ground within a step of the last
@@ -50,20 +51,20 @@ describe("outside", () => {
     expect(outdoorFloor(6, RIVER.mid, -0.9, true)).toBeNull(); // only through the gap
   });
 
-  it("the trail climbs the slope evenly to the ledge", () => {
-    expect(trailHeight(TRAIL[0][2])).toBeCloseTo(0);
-    expect(trailHeight(TRAIL[TRAIL.length - 1][2])).toBeCloseTo(LEDGE_Y);
-    for (const [x, y, z] of TRAIL) expect(outdoorFloor(x, z, y, false), `${x},${z}`).toBeCloseTo(y);
-    // walking it takes about 40 s
+  it("the trail climbs from the valley to the ledge", () => {
+    expect(outdoorFloor(FLIGHTS[0].a[0], FLIGHTS[0].a[2], 0, false)).toBe(0);
+    const top = FLIGHTS[FLIGHTS.length - 1].b;
+    expect(outdoorFloor(top[0], top[2], LEDGE_Y, false)).toBe(LEDGE_Y);
+    // walking it, rests and landings included, is a matter of about a minute
     let len = 0;
-    for (let i = 1; i < TRAIL.length; i++) len += Math.hypot(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1], TRAIL[i][2] - TRAIL[i - 1][2]);
+    for (const f of FLIGHTS) len += Math.hypot(f.len, f.b[1] - f.a[1]);
     expect(len / 2.08).toBeGreaterThan(30);
-    expect(len / 2.08).toBeLessThan(55);
+    expect(len / 2.08).toBeLessThan(60);
   });
 
-  it("each turn of the trail is a flat landing, level with the turn", () => {
-    for (const [x, y, z] of TRAIL.slice(1, -1))
-      for (const [dx, dz] of [[0.9, 0.6], [-0.7, -0.7], [0.5, -0.8], [-0.9, 0.7]]) expect(outdoorFloor(x + dx, z + dz, y, false), `${x + dx},${z + dz}`).toBe(y);
+  it("each turn of the trail is a flat landing", () => {
+    for (const l of LANDINGS)
+      for (const [dx, dz] of [[0.9, 0.6], [-0.7, -0.7], [0.5, -1.8], [-1.3, 1.8]]) expect(outdoorFloor(l.x + dx, l.z + dz, l.y, false), `${l.x + dx},${l.z + dz}`).toBe(l.y);
   });
 
   it("the mountain off the trail cannot be walked", () => {
@@ -73,6 +74,13 @@ describe("outside", () => {
 
   it("the ledge is flat", () => {
     for (const x of [LEDGE.x0 + 1, 0, LEDGE.x1 - 1]) for (const z of [LEDGE.z0 - 1, LEDGE.z1 + 1]) expect(outdoorFloor(x, z, LEDGE_Y, false)).toBe(LEDGE_Y);
+  });
+
+  it("walks to the Stoa's own spot, between its middle columns, not just near it", () => {
+    // the tour stands you at (0, 30, -68.2); a route of two points means none was found and you would glide there
+    const route = spineRoute([0, 0, 6], [0, LEDGE_Y, -68.2]);
+    expect(route.length).toBeGreaterThan(5);
+    expect(walkable(route, true)).toBe("ok");
   });
 
   it("the walk from the porch to the Stoa has no gaps, with the river parted", () => {

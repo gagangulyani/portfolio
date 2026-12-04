@@ -290,3 +290,36 @@ export function groundMaterial<T extends THREE.MeshStandardMaterial>(mat: T): T 
   mat.userData.surface = `${mat.userData.surface ?? ""}|ground`;
   return mat;
 }
+
+/**
+ * A plain material (stone, paving) that also takes the lamps' warm pools at night, as the ground does, without the
+ * ground's grass and soil colouring.
+ */
+export function litByLamps<T extends THREE.Material>(mat: T): T {
+  const before = mat.onBeforeCompile.bind(mat);
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    before(sh, r);
+    sh.uniforms.groundPools = groundUniforms.groundPools;
+    sh.uniforms.groundCover = groundUniforms.groundCover;
+    sh.uniforms.groundLamp = groundUniforms.groundLamp;
+    sh.uniforms.groundMoon = groundUniforms.groundMoon;
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLampW;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvLampW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLampW;\nuniform sampler2D groundPools;\nuniform vec3 groundCover, groundLamp, groundMoon;")
+      .replace(
+        "#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+        {
+          vec2 lUv = (vLampW.xz - groundCover.xy) / groundCover.z;
+          float lPool = (lUv.x < 0.0 || lUv.y < 0.0 || lUv.x > 1.0 || lUv.y > 1.0) ? 0.0 : texture2D(groundPools, lUv).r;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * (groundMoon + groundLamp * lPool);
+        }`,
+      );
+  };
+  mat.customProgramCacheKey = () => key() + "|lamps";
+  return mat;
+}
+

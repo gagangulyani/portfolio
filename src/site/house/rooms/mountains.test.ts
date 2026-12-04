@@ -1,18 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { farHeight, northHeight } from "./mountains";
-import { FOOT, LEDGE, LEDGE_Y, TRAIL, trailHeight } from "../outdoor";
+import { FOOT, LEDGE, LEDGE_Y } from "../outdoor";
+import { FLIGHTS, heightAlong } from "../trail";
 
 describe("the north mountain", () => {
   it("is level ground south of its foot", () => {
-    for (const x of [-40, 0, 25]) expect(northHeight(x, FOOT + 1)).toBe(0);
+    // away from the bank the first flight is built up on
+    for (const x of [-40, -25, 25]) expect(northHeight(x, FOOT + 1)).toBe(0);
   });
-  it("carries the trail at the trail's own height", () => {
-    for (let i = 1; i < TRAIL.length; i++)
-      for (let k = 0; k <= 10; k++) {
-        const t = k / 10, a = TRAIL[i - 1], b = TRAIL[i];
-        const x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t;
-        expect(Math.abs(northHeight(x, z) - trailHeight(z)), `${x},${z}`).toBeLessThan(0.1);
+  it("meets the walls: banked to the parapet's foot on the drop side, so no wall hangs in the air", () => {
+    for (const f of FLIGHTS)
+      for (let s0 = 1; s0 < f.len - 1; s0 += 0.5) {
+        const h = heightAlong(f, s0);
+        const at = (lat: number) => northHeight(f.a[0] + f.dir[0] * s0 + f.side[0] * lat, f.a[2] + f.dir[1] * s0 + f.side[1] * lat);
+        // the parapet's footing is 4 m under the floor; beside a turn it stands taller, as the wall between two flights
+        expect(at(1.3)).toBeGreaterThan(h - 3.8);
       }
+  });
+  it("has no sudden steps along the trail's banks, which a grid would draw as teeth", () => {
+    for (const f of FLIGHTS)
+      for (let s0 = 0; s0 < f.len; s0 += 0.2)
+        for (let lat = -4; lat <= 4; lat += 0.2) {
+          const x = f.a[0] + f.dir[0] * s0 + f.side[0] * lat, z = f.a[2] + f.dir[1] * s0 + f.side[1] * lat;
+          const jump = Math.abs(northHeight(x + 0.2, z) - northHeight(x, z));
+          // steep, but never a cliff in 20 cm
+          expect(jump, `${x.toFixed(1)},${z.toFixed(1)}`).toBeLessThan(0.6);
+        }
   });
   it("is flat on the ledge", () => {
     for (const x of [LEDGE.x0, 0, LEDGE.x1]) for (const z of [LEDGE.z0, (LEDGE.z0 + LEDGE.z1) / 2, LEDGE.z1 + 0.2]) expect(northHeight(x, z)).toBeCloseTo(LEDGE_Y - 0.02, 1);

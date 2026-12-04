@@ -3,7 +3,8 @@ import { surface, uvTimes } from "../assets";
 import { impostorMesh, jacaranda } from "../impostor";
 import { castOnGround, groundMaterial } from "../ground";
 import { southHill, treeCrown } from "./calm";
-import { FOOT, LANDING, LEDGE, LEDGE_Y, RIVER, SLOPE, TRAIL, trailHeight } from "../outdoor";
+import { FOOT, LEDGE, LEDGE_Y, RIVER, SLOPE } from "../outdoor";
+import { FOOTPRINTS, trailGap, trailGround } from "../trail";
 import type { Preset } from "../daylight";
 import { hash } from "../life";
 import type { Side } from "./calm";
@@ -38,33 +39,32 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const segDist = (x: number, z: number, a: number[], b: number[]) => {
-  const dx = b[0] - a[0], dz = b[2] - a[2];
-  const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(x - (a[0] + dx * t), z - (a[2] + dz * t));
-};
 
 /** The north mountain's height at (x, z). Exactly the trail's height along the trail, and flat on the ledge. */
 export function northHeight(x: number, z: number) {
   const u = FOOT - z;
-  if (u <= 0) return 0;
+  // south of the foot the valley is level, but for the bank the first flight is built up on
+  if (u <= 0) return trailGap(x, z) < 6 ? Math.max(0, trailGround(x, z, 0)) : 0;
   // the front: the slope the trail climbs, up to the ledge, then a cliff behind it; it falls away to either side
   let front = u < (LEDGE_Y / SLOPE) ? SLOPE * u : u <= FOOT - LEDGE.z1 + 0.6 ? LEDGE_Y : LEDGE_Y + (u - (FOOT - LEDGE.z1 + 0.6)) * 2.6;
   front = Math.min(front, 150) * (1 - smooth(24, 52, Math.abs(x)));
   const peak = 128 * Math.exp(-((x / 58) ** 2 + ((z + 128) / 42) ** 2));
   let h = Math.max(front, peak);
-  // rough rock everywhere except the trail's bench and the ledge
-  let trail = Infinity;
-  for (let i = 1; i < TRAIL.length; i++) trail = Math.min(trail, segDist(x, z, TRAIL[i - 1], TRAIL[i]));
+  // rough rock everywhere except near the trail and on the ledge
+  const trail = trailGap(x, z);
   const onLedge = x > LEDGE.x0 - 1.5 && x < LEDGE.x1 + 1.5 && z < LEDGE.z0 + 1 && z > LEDGE.z1 - 0.6;
-  const rough = onLedge ? 0 : smooth(1.4, 4, trail) * smooth(0, 6, u);
+  // the rock stays smooth for a few metres either side of the trail, so no spur stands against its walls
+  const rough = onLedge ? 0 : smooth(2, 9, trail) * smooth(0, 6, u);
   h += (ridged(x * 0.03, z * 0.03) - 0.35) * 22 * rough * smooth(0, 30, h);
-  // gullies and spurs running straight down the face, the way water cuts it
-  h += (ridged(x * 0.11 + 5, z * 0.022, 3) - 0.45) * 7 * rough * smooth(2, 14, h);
-  if (trail < 1.4) h = trailHeight(z) - 0.04;
-  // under the landings at the turns, the ground lies level with them
-  for (const [tx, ty, tz] of TRAIL.slice(1, -1)) if (Math.abs(x - tx) < LANDING.hx + 0.6 && Math.abs(z - tz) < LANDING.hz + 0.6) h = ty - 0.04;
-  if (onLedge && x > LEDGE.x0 - 0.5 && x < LEDGE.x1 + 0.5 && z < LEDGE.z0 + 0.5) h = LEDGE_Y - 0.02;
+  // gullies and spurs running down the face, the way water cuts it: rounded, not spiked
+  const g = ridged(x * 0.11 + 5, z * 0.022, 3);
+  h += (Math.sqrt(g) - 0.65) * 4 * rough * smooth(2, 14, h);
+  // the trail cut into it, with its banks
+  if (trail < 6) h = trailGround(x, z, h);
+  // the ledge is flat, except where the last flight climbs past its front, held back by the terrace wall
+  if (onLedge && x > LEDGE.x0 - 0.5 && x < LEDGE.x1 + 0.5 && z < LEDGE.z0 + 0.5 && trail > 0.4) h = LEDGE_Y - 0.02;
+  // and nothing of the trail's banks rises over the terrace
+  if (x > LEDGE.x0 - 0.5 && x < LEDGE.x1 + 0.5 && z < LEDGE.z0 + 0.5 && z > LEDGE.z1 - 0.6) h = Math.min(h, LEDGE_Y - 0.02);
   return Math.max(0, h);
 }
 
@@ -118,18 +118,45 @@ function paint(geo: THREE.BufferGeometry, snowLine: number, pal: Palette) {
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
 }
 
-function grid(x0: number, x1: number, z0: number, z1: number, step: number, height: (x: number, z: number) => number) {
-  const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step);
-  const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
-  const p = geo.attributes.position, uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), y = height(x, z);
-    p.setY(i, y);
-    // texture in metres, stretched less on the steep faces
-    uv.setXY(i, x, -z + y * 0.6);
+/** Points from a to b `step` apart, `fine` apart inside [f0, f1]. */
+function ticks(a: number, b: number, step: number, f0: number, f1: number, fine: number) {
+  const out: number[] = [];
+  for (let v = a; v < b - 1e-6; ) {
+    out.push(v);
+    v += v >= f0 - 1e-6 && v < f1 ? fine : step;
+    if (v > f0 && out[out.length - 1] < f0) v = Math.max(v - (v - f0), f0);
   }
+  out.push(b);
+  return out;
+}
+
+/**
+ * The ground as a grid `step` apart, denser (`fine`) over the window `dense` round the trail, where the steps,
+ * walls and banks change height within a metre and a coarse grid would draw slope across the treads.
+ */
+function grid(x0: number, x1: number, z0: number, z1: number, step: number, height: (x: number, z: number) => number, dense?: { x0: number; x1: number; z0: number; z1: number; fine: number }) {
+  const xs = dense ? ticks(x0, x1, step, dense.x0, dense.x1, dense.fine) : ticks(x0, x1, step, 0, 0, step);
+  const zs = dense ? ticks(z0, z1, step, dense.z0, dense.z1, dense.fine) : ticks(z0, z1, step, 0, 0, step);
+  const pos = new Float32Array(xs.length * zs.length * 3), uv = new Float32Array(xs.length * zs.length * 2), idx: number[] = [];
+  let k = 0;
+  for (const z of zs)
+    for (const x of xs) {
+      const y = height(x, z);
+      pos.set([x, y, z], k * 3);
+      // texture in metres, stretched less on the steep faces
+      uv.set([x, -z + y * 0.6], k * 2);
+      k++;
+    }
+  const n = xs.length;
+  for (let j = 0; j < zs.length - 1; j++)
+    for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
   return geo;
 }
 
@@ -191,8 +218,29 @@ export function buildMountains(): Side {
   // the north mountain, with the trail's bench and the ledge in it
   const rock = groundMaterial(hazy(surface("rock", { color: "#ffffff", tile: 5, normal: 0.3, bumpsOnly: true })));
   rock.vertexColors = true;
+  // not drawn inside the trail's stone, which goes metres deep there: no slope ever shows over a step
+  {
+    const before = rock.onBeforeCompile.bind(rock), key = rock.customProgramCacheKey.bind(rock);
+    const rects = FOOTPRINTS.map((r) => new THREE.Vector4(r.cx, r.cz, r.ux, r.uz)), sizes = FOOTPRINTS.map((r) => new THREE.Vector2(r.hl, r.hw));
+    rock.onBeforeCompile = (sh, r) => {
+      before(sh, r);
+      sh.uniforms.trailRects = { value: rects };
+      sh.uniforms.trailSizes = { value: sizes };
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>\nuniform vec4 trailRects[${rects.length}];\nuniform vec2 trailSizes[${rects.length}];`)
+        .replace(
+          "#include <clipping_planes_fragment>",
+          `#include <clipping_planes_fragment>
+          for (int i = 0; i < ${rects.length}; i++) {
+            vec2 d = vGroundW.xz - trailRects[i].xy;
+            if (abs(dot(d, trailRects[i].zw)) < trailSizes[i].x && abs(dot(d, vec2(-trailRects[i].w, trailRects[i].z))) < trailSizes[i].y) discard;
+          }`,
+        );
+    };
+    rock.customProgramCacheKey = () => key() + "|trail-cut";
+  }
   // the rock photo is too dark to carry colour: its bumps stay, the paint (grass, rock, snow) is the colour
-  const ng = grid(-140, 140, -190, FOOT + 0.5, 2.5, northHeight);
+  const ng = grid(-140, 140, -190, FOOT + 5, 2.5, northHeight, { x0: -16, x1: 16, z0: -67, z1: FOOT + 5, fine: 0.4 });
   paint(ng, 92, NEAR);
   const near = new THREE.Mesh(ng, rock);
   near.userData.ownShadow = true;
@@ -227,11 +275,6 @@ export function buildMountains(): Side {
 
   // scrub and small trees clinging to the mountain's lower slopes, clear of the trail and the ledge
   const bush: [number, number, number][] = [];
-  const trailGap = (x: number, z: number) => {
-    let d = Infinity;
-    for (let i = 1; i < TRAIL.length; i++) d = Math.min(d, segDist(x, z, TRAIL[i - 1], TRAIL[i]));
-    return d;
-  };
   for (let i = 0; bush.length < 90 && i < 2000; i++) {
     const x = (hash(85, i) - 0.5) * 120, z = FOOT - 2 - hash(86, i) * 50;
     const y = northHeight(x, z);

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { model, surface, uvMetres } from "../assets";
 import { sign } from "../kit";
-import { BACK_GATE, COLUMNS, LANDING, LEDGE_Y, PLOT, RIVER, STOA, TRAIL, onLanding, trailHeight } from "../outdoor";
+import { BACK_GATE, COLUMNS, LEDGE_Y, PLOT, STOA } from "../outdoor";
+import { buildTrail } from "./trail-build";
 import { STOA_BAYS, STOA_PLAQUE } from "../../stoic";
 import type { Preset } from "../daylight";
 import { Glow } from "./grounds";
@@ -137,71 +138,9 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
   const marble = surface("marble", { color: "#f2eee6", tile: 1.2 });
   const roofMat = surface("terracotta", { color: new THREE.Color(3, 2.7, 2.6), tile: 1 });
   const metal = new THREE.MeshStandardMaterial({ color: "#2b2622", roughness: 0.5, metalness: 0.6 });
-  // the trail is cut from the mountain's own grey stone, worn paler on the treads
-  const stepStone = surface("sandstone", { color: "#a49b8d", tile: 0.9 });
-  const wallStone = surface("sandstone", { color: "#8e877c", tile: 0.7 });
 
   // ---------- the trail ----------
-  // solid stone steps cut into the slope (deep enough that no underside shows from below), a smooth parapet on the
-  // drop side of each flight, and a flat landing at each turn with the parapet carried round it
-  const treads: THREE.Matrix4[] = [];
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-  const along = new THREE.Vector3(0, 0, 1), tilt = new THREE.Quaternion();
-  for (let i = 1; i < TRAIL.length; i++) {
-    const a = TRAIL[i - 1], b = TRAIL[i];
-    const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz);
-    const yaw = Math.atan2(-dz, dx);
-    // the drop side is downhill: south (+z)
-    let nx = -dz / len, nz = dx / len;
-    if (nz < 0) [nx, nz] = [-nx, -nz];
-    const n = Math.floor(len / 0.55);
-    q.setFromAxisAngle(up, yaw);
-    const flight: THREE.Vector3[] = [];
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, x = a[0] + dx * t, z = a[2] + dz * t, y = trailHeight(z);
-      // the turns are landings of their own: the steps stop at their edge
-      if (onLanding(x, z, 0.3)) continue;
-      treads.push(m.compose(p.set(x, y - 0.59, z), q, s).clone());
-      flight.push(new THREE.Vector3(x, y, z));
-    }
-    // the parapet: one sloped wall along the flight, from its first step to its last
-    const f0 = flight[0], f1 = flight[flight.length - 1];
-    const run = Math.hypot(f1.x - f0.x, f1.z - f0.z), rise = f1.y - f0.y;
-    const wall = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(Math.hypot(run, rise) + 0.6, 1.4, 0.26)), wallStone);
-    wall.quaternion.copy(q).multiply(tilt.setFromAxisAngle(along, Math.atan2(rise, run)));
-    wall.position.set((f0.x + f1.x) / 2 + nx * 0.95, (f0.y + f1.y) / 2 - 0.2, (f0.z + f1.z) / 2 + nz * 0.95);
-    group.add(wall);
-  }
-  for (const [x, y, z] of TRAIL.slice(1, -1)) {
-    const pad = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(LANDING.hx * 2 + 0.1, 1.2, LANDING.hz * 2 + 0.1)), stepStone);
-    pad.position.set(x, y - 0.6, z);
-    const out = Math.sign(x);
-    const side = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(0.26, 1.4, LANDING.hz * 2 + 0.36)), wallStone);
-    side.position.set(x + out * (LANDING.hx + 0.18), y - 0.2, z);
-    const front = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(LANDING.hx + 0.3, 1.4, 0.26)), wallStone);
-    front.position.set(x + out * (LANDING.hx / 2 + 0.05), y - 0.2, z + LANDING.hz + 0.05);
-    group.add(pad, side, front);
-  }
-  const treadMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 1.2, 1.7), stepStone, treads.length);
-  treads.forEach((t, i) => treadMesh.setMatrixAt(i, t));
-  treadMesh.computeBoundingSphere();
-  group.add(treadMesh);
-  // a lamp at the foot, at each turn, and at the top
-  for (const [x, y, z] of TRAIL) {
-    const lx = x + (x < 0 ? -1.3 : 1.3);
-    const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.4, 8), metal);
-    lp.position.set(lx, y + 0.7, z);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), glow.glass);
-    lamp.position.set(lx, y + 1.5, z);
-    group.add(lp, lamp);
-    glow.lamp([lx, y + 1.5, z], 1.1, { intensity: 2.4, distance: 7 });
-  }
-  // a gravel path across the valley from the river to the foot of the steps
-  const from = new THREE.Vector3(0, 0.012, RIVER.north - 0.2), to = new THREE.Vector3(TRAIL[0][0], 0.012, TRAIL[0][2]);
-  const walk = new THREE.Mesh(uvMetres(new THREE.PlaneGeometry(1.7, from.distanceTo(to) + 1).rotateX(-Math.PI / 2)), surface("gravel", { color: "#cfc4ae", tile: 0.9 }));
-  walk.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
-  walk.position.copy(from).add(to).multiplyScalar(0.5);
-  group.add(walk);
+  buildTrail(group, glow, metal);
 
   // ---------- the marker at the back gate ----------
   const marker = new THREE.Group();
@@ -316,8 +255,9 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
   );
   text.position.set(0, 0.55, 0.16);
   plaque.add(block, text);
-  plaque.position.set(-6.5, Y, STOA.front + 1.6);
-  plaque.rotation.y = 0.35;
+  // on the terrace beside the last step, turned to meet you as you come up
+  plaque.position.set(-12.8, Y, STOA.front + 0.8);
+  plaque.rotation.y = 0.8;
   group.add(plaque);
   hot(ctx, plaque, STOA_PLAQUE.title, STOA_PLAQUE.text, { note: true });
 
