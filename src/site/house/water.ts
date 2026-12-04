@@ -92,7 +92,9 @@ const VERT = /* glsl */ `
     // shallow water barely moves; the walls' backs slope away from the gap
     float calm = smoothstep(0.0, 1.2, depth);
     float side = abs(w.x) - gap * 0.5;
-    float pile = lift * exp(-pow(max(side, 0.0) / wallW, 2.0)) * step(0.0, side);
+    // a mass of water held up beside the gap: level on top for a few metres, then falling away to the river's own
+    // level; it tapers to nothing toward each bank, so its ends meet the shore instead of standing as a cut sheet
+    float pile = lift * (1.0 - smoothstep(wallW * 0.8, wallW * 0.8 + 12.0, side)) * step(0.0, side) * smoothstep(0.1, 2.6, depth);
     // lifted by the waves' height, so a trough never shows the shore under the water
     w.y += (waveAt(w.xz, time, level) + ${WAVE_AMP.toFixed(3)} * level) * calm * (1.0 - min(1.0, pile)) + pile;
     // inside the gap the water drains away to below the bed; the columns at its edge make the walls' faces
@@ -160,8 +162,10 @@ const FRAG = /* glsl */ `
     // on the walls the surface stands up: light it by its real slope
     vec3 gn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     if (dot(gn, v) < 0.0) gn = -gn;
-    float wall = smoothstep(0.05, 0.6, vLift);
-    n = normalize(mix(n, gn + vec3(-slope.x, 0.0, -slope.y) * 0.3, wall));
+    // lifted water follows its own slope (with the ripples on it); only its steep faces count as the walls
+    float lifted = smoothstep(0.02, 0.3, vLift);
+    n = normalize(mix(n, normalize(gn + vec3(-slope.x, 0.0, -slope.y) * 0.6), lifted));
+    float wall = smoothstep(0.35, 0.8, 1.0 - abs(gn.y)) * lifted;
     float ndv = max(dot(n, v), 0.0);
     float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
     // what the water reflects: the sky's gradient, or the scene through the mirror (bent by the waves)
@@ -170,20 +174,23 @@ const FRAG = /* glsl */ `
     vec2 uv = vMirror.xy / vMirror.w + n.xz * 0.04;
     vec3 mirror = texture2D(tDiffuse, uv).rgb;
     vec3 refl = mix(sky, mirror, reflectK * step(vLift, 0.01));
-    // the walls show more of their own deep colour than the sky
-    fres *= 1.0 - 0.6 * wall;
+    // the walls show their own deep colour far more than the sky
+    fres *= 1.0 - 0.85 * wall;
     // the water's own colour by depth: sand showing through at the edge, teal, then deep blue-green
     vec3 sand = vec3(0.62, 0.55, 0.40), teal = vec3(0.08, 0.36, 0.38), deep = vec3(0.02, 0.10, 0.14);
     vec3 body = mix(sand, teal, smoothstep(0.0, 0.8, vDepth));
     body = mix(body, deep, smoothstep(0.8, 3.0, vDepth));
+    // water piled up is deep water, however shallow the river under it
+    body = mix(body, deep, lifted);
     // lit by the sun (or moon) through the surface, and by the sky
     float sunUp = max(sunDir.y, 0.0);
     body *= (0.18 + 0.55 * sunK * sunUp) * light + 0.05;
-    // the piled-up water of the walls glows where light comes through it
-    body += vec3(0.05, 0.22, 0.24) * smoothstep(0.0, 3.0, vLift) * light;
-    // fish, dark shapes drifting inside the walls
-    float fish = smoothstep(0.78, 0.86, noise(vec2(vWorld.z * 1.3 - time * 0.7, vWorld.y * 2.6 + vWorld.x)));
-    body *= 1.0 - 0.6 * fish * wall;
+    // the piled-up water: deep green-blue in its body, light coming through only near the crest, and streaks of
+    // water sliding down its faces
+    float crest = smoothstep(0.55, 1.0, vLift / max(lift, 0.01));
+    body = mix(body, vec3(0.015, 0.075, 0.085) * light + 0.02, wall * (1.0 - crest));
+    body += vec3(0.03, 0.15, 0.15) * crest * wall * light;
+    body *= 1.0 + wall * (0.35 * noise(vec2(vWorld.z * 2.2 + vWorld.x * 0.7, vWorld.y * 0.35 + time * 1.4)) - 0.15);
     vec3 col = mix(body, refl, fres);
     // the glint: a long streak when the sun (or the moon) is low
     float spec = pow(max(dot(rd, sunDir), 0.0), mix(900.0, 160.0, smoothstep(0.5, 0.05, sunDir.y)));

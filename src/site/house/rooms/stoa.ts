@@ -60,7 +60,25 @@ function herm(name: string, marble: THREE.Material) {
   beard.position.set(0, 1.42, 0.07);
   const label = sign([{ text: name, font: "600 64px 'Instrument Sans', sans-serif", color: "#3b342c", y: 0.5 }], 0.38, 0.1, "#ece6da", 512);
   label.position.set(0, 0.95, 0.212);
-  g.add(shaft, neck, head, beard, label);
+  // a face: brow, nose and moustache, and hair over the crown and the back of the head
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.06), marble);
+  brow.position.set(0, 1.6, 0.14);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.09, 4), marble);
+  nose.rotation.x = Math.PI / 2 + 0.35;
+  nose.position.set(0, 1.535, 0.175);
+  const tache = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 3, 6), marble);
+  tache.rotation.z = Math.PI / 2;
+  tache.position.set(0, 1.485, 0.16);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), marble);
+  hair.scale.set(0.95, 1.1, 1.05);
+  hair.position.set(0, 1.57, -0.025);
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), marble);
+    ear.scale.set(0.5, 1, 0.8);
+    ear.position.set(sx * 0.152, 1.55, 0.0);
+    g.add(ear);
+  }
+  g.add(shaft, neck, head, beard, brow, nose, tache, hair, label);
   return g;
 }
 
@@ -72,6 +90,9 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
   const marble = surface("marble", { color: "#f2eee6", tile: 1.2 });
   const roofMat = surface("terracotta", { color: "#b06a4c", tile: 1 });
   const metal = new THREE.MeshStandardMaterial({ color: "#2b2622", roughness: 0.5, metalness: 0.6 });
+  // the trail is cut from the mountain's own grey stone, worn paler on the treads
+  const stepStone = surface("sandstone", { color: "#a49b8d", tile: 0.9 });
+  const wallStone = surface("sandstone", { color: "#8e877c", tile: 0.7 });
 
   // ---------- the trail ----------
   const treads: THREE.Matrix4[] = [], walls: THREE.Matrix4[] = [];
@@ -91,9 +112,9 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
       walls.push(m.compose(p.set(x + nx * 0.95, y + 0.2, z + nz * 0.95), q, s).clone());
     }
   }
-  const treadMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 0.18, 1.7), stone, treads.length);
+  const treadMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 0.18, 1.7), stepStone, treads.length);
   treads.forEach((t, i) => treadMesh.setMatrixAt(i, t));
-  const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.58, 0.55, 0.26), stone, walls.length);
+  const wallMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.58, 0.55, 0.26), wallStone, walls.length);
   walls.forEach((t, i) => wallMesh.setMatrixAt(i, t));
   treadMesh.computeBoundingSphere();
   wallMesh.computeBoundingSphere();
@@ -165,10 +186,29 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
   const ceiling = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, 0.2, 6.6)), stone);
   ceiling.position.set(0, Y + 4.65, STOA.z - 0.3);
   group.add(ceiling);
-  const roof = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W + 0.8, 0.18, 7.8)), roofMat);
-  roof.rotation.x = -0.16;
-  roof.position.set(0, Y + 5.5, STOA.z - 0.2);
+  // a plain frieze over the beam, and the roof resting on it, falling to the front (a single pitch, as stoas had)
+  const frieze = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, 0.5, 0.95)), marble);
+  frieze.position.set(0, Y + 5.225, STOA.front);
+  group.add(frieze);
+  const PITCH = 0.16, roofFront = STOA.front + 0.2, roofDepth = 7.8;
+  const roof = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W + 0.8, 0.18, roofDepth)), roofMat);
+  roof.rotation.x = PITCH;
+  roof.position.set(0, Y + 5.5 + (roofDepth / 2) * Math.sin(PITCH), roofFront - (roofDepth / 2) * Math.cos(PITCH));
   group.add(roof);
+  // the walls carried up under the roof: the back to its height there, the ends as wedges following its slope
+  const under = (z: number) => Y + 5.41 + (roofFront - z) * Math.tan(PITCH);
+  const backTop = under(STOA.back - 0.6);
+  const backUp = new THREE.Mesh(uvMetres(new THREE.BoxGeometry(W, backTop - (Y + 4.6), 0.6)), stone);
+  backUp.position.set(0, (Y + 4.6 + backTop) / 2, STOA.back - 0.3);
+  group.add(backUp);
+  const z0 = STOA.z - 0.3 + 3.2, z1 = STOA.z - 0.3 - 3.2;
+  const wedge = new THREE.Shape([new THREE.Vector2(-z0, Y + 4.6), new THREE.Vector2(-z1, Y + 4.6), new THREE.Vector2(-z1, under(z1)), new THREE.Vector2(-z0, under(z0))]);
+  for (const sx of [-1, 1]) {
+    const g = new THREE.ExtrudeGeometry(wedge, { depth: 0.6, bevelEnabled: false }).rotateY(Math.PI / 2);
+    const end = new THREE.Mesh(uvMetres(g), stone);
+    end.position.x = sx * (W / 2 - 0.3) - 0.3;
+    group.add(end);
+  }
 
   // the bays: a herm and a painted panel each, and E reads the line
   STOA.herms.forEach((hx, i) => {

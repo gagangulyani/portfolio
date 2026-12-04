@@ -166,6 +166,8 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
   const pre = /* glsl */ `
     vec4 impC = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
     vec3 impD = cameraPosition - impC.xyz;
+    // looking down on a tree (from the Stoa) you see the top of its crown: how far above it you are, as a slope
+    float impE = clamp((impD.y - 6.0) / max(length(impD.xz), 1.0), 0.0, 1.0);
     impD.y = 0.0;
     impD = length(impD) > 1e-4 ? normalize(impD) : vec3(0.0, 0.0, 1.0);
   `;
@@ -185,7 +187,7 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
       // lit as the side of a crown you see: facing you, a little up (crownNormal). That is a direction in the world;
       // three turns a normal by the tree's own matrix afterwards, so turn it back by that first (or each tree, set at
       // its own angle, would be lit as if facing somewhere else)
-      `${pre}\n#define IMP_PRE\n vec3 objectNormal = transpose(mat3(modelMatrix * instanceMatrix)) * normalize(impD + vec3(0.0, ${CROWN_UP.toFixed(2)}, 0.0));\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(1.0, 0.0, 0.0);\n#endif`,
+      `${pre}\n#define IMP_PRE\n vec3 objectNormal = transpose(mat3(modelMatrix * instanceMatrix)) * normalize(impD * (1.0 - impE) + vec3(0.0, ${CROWN_UP.toFixed(2)} + impE * 2.5, 0.0));\n#ifdef USE_TANGENT\n vec3 objectTangent = vec3(1.0, 0.0, 0.0);\n#endif`,
     )
     .replace(
       "#include <project_vertex>",
@@ -219,7 +221,8 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, views: number) 
  */
 export function impostorMesh(imp: Impostor, at: V3[], scales: number[], yaws: number[] = []) {
   const geo = new THREE.PlaneGeometry(imp.width, imp.height).translate(0, imp.height / 2, 0);
-  const mat = new THREE.MeshStandardMaterial({ map: imp.texture, alphaTest: 0.5, roughness: 0.9 });
+  // the baked crowns come out darker than leaves are (about 0.03 reflectance): lifted to a real canopy's 0.06
+  const mat = new THREE.MeshStandardMaterial({ map: imp.texture, color: new THREE.Color(1.9, 1.9, 1.9), alphaTest: 0.5, roughness: 0.9 });
   // in the shadow pass the card turns its front to the sun, and three draws casters' back faces only by default
   mat.shadowSide = THREE.DoubleSide;
   mat.onBeforeCompile = (s) => patch(s, imp.views);

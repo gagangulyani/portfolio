@@ -94,11 +94,15 @@ describe("outside", () => {
 });
 
 describe("the river parting", () => {
-  it("parts as you come within 20 m and closes once you are clear", () => {
+  it("parts as you come within 9 m (at the back gate) and closes once you are clear", () => {
     expect(partLevel(0, 25, 1)).toBe(0);
-    expect(partLevel(0, 15, 1)).toBeCloseTo(1 / 3);
-    expect(partLevel(0.5, 15, 3)).toBe(1);
+    expect(partLevel(0, 5, 1)).toBeCloseTo(1 / 3);
+    expect(partLevel(0.5, 5, 3)).toBe(1);
     expect(partLevel(1, 30, 1.5)).toBeCloseTo(0.5);
+  });
+  it("stays whole seen from the house: the garden room is 17.5 m from the bank", () => {
+    expect(partLevel(0, 17.5, 1)).toBe(0);
+    expect(partLevel(0, -16 - RIVER.south - 1, 1)).toBeGreaterThan(0); // a step past the back gate
   });
   it("its walls rise smoothly to full height", () => {
     expect(wallHeight(0)).toBe(0);

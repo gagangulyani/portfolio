@@ -188,7 +188,7 @@ export function spineRoute(from: P3, to: P3): P3[] {
 
 // ---------- the parting ----------
 /** How far you can be from the crossing for the river to part. */
-export const PART_NEAR = 20;
+export const PART_NEAR = 9; // the back gate: the river stays whole seen from the house
 /** Seconds the water takes to rise into walls, or fall back. */
 export const PART_TIME = 3;
 /** The parting level after `dt` seconds from `level`, with you `distance` metres from the crossing. */

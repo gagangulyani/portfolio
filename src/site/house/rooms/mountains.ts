@@ -57,6 +57,8 @@ export function northHeight(x: number, z: number) {
   const onLedge = x > LEDGE.x0 - 1.5 && x < LEDGE.x1 + 1.5 && z < LEDGE.z0 + 1 && z > LEDGE.z1 - 0.6;
   const rough = onLedge ? 0 : smooth(1.4, 4, trail) * smooth(0, 6, u);
   h += (ridged(x * 0.03, z * 0.03) - 0.35) * 22 * rough * smooth(0, 30, h);
+  // gullies and spurs running straight down the face, the way water cuts it
+  h += (ridged(x * 0.11 + 5, z * 0.022, 3) - 0.45) * 7 * rough * smooth(2, 14, h);
   if (trail < 1.4) h = trailHeight(z) - 0.04;
   if (onLedge && x > LEDGE.x0 - 0.5 && x < LEDGE.x1 + 0.5 && z < LEDGE.z0 + 0.5) h = LEDGE_Y - 0.02;
   return Math.max(0, h);
@@ -77,19 +79,36 @@ function hazy<T extends THREE.Material>(mat: T, keep = 0.82): T {
   return mat;
 }
 
-/** Colour by height and steepness: grass on gentle ground, rock on steep faces, snow on the tops. */
-function paint(geo: THREE.BufferGeometry, snowLine: number) {
+type Palette = { rock: string; dark: string; warm: string; grass: string; scrub: string; snow: string };
+const NEAR: Palette = { rock: "#716b64", dark: "#3f3a35", warm: "#86705a", grass: "#6a8546", scrub: "#4f6236", snow: "#f2f5f9" };
+const FAR: Palette = { rock: "#6c6f78", dark: "#454852", warm: "#7a7268", grass: "#5f7550", scrub: "#4c5d45", snow: "#eef2f8" };
+
+/**
+ * Colour by height, steepness and the lie of the rock: grass on gentle ground and scrub in patches on the lower
+ * slopes, rock in layered bands (some warmer, iron-stained) with dark gullies, and snow on the tops, lying only
+ * where it is not too steep to hold.
+ */
+function paint(geo: THREE.BufferGeometry, snowLine: number, pal: Palette) {
   geo.computeVertexNormals();
   const p = geo.attributes.position, n = geo.attributes.normal;
   const col = new Float32Array(p.count * 3);
-  const grass = new THREE.Color("#6f8a4c"), rock = new THREE.Color("#8c8172"), dark = new THREE.Color("#665d52"), snow = new THREE.Color("#f4f6fa");
+  const C = (h: string) => new THREE.Color(h);
+  const rock = C(pal.rock), dark = C(pal.dark), warm = C(pal.warm), grass = C(pal.grass), scrub = C(pal.scrub), snow = C(pal.snow);
   const c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), up = n.getY(i), x = p.getX(i), z = p.getZ(i);
-    c.copy(rock).lerp(dark, hash(x * 0.1, z * 0.1) * 0.5);
-    c.lerp(grass, smooth(0.62, 0.86, up) * (1 - smooth(snowLine * 0.5, snowLine * 0.9, y)));
-    const line = snowLine + (hash(Math.round(x / 6), Math.round(z / 6)) - 0.5) * 14;
-    c.lerp(snow, smooth(line, line + 10, y) * smooth(0.35, 0.6, up));
+    // layered rock: bands that wander with the noise
+    const band = Math.sin(y * 0.55 + noise(x * 0.05, z * 0.05) * 5);
+    c.copy(rock).lerp(warm, smooth(0.35, 0.9, band) * 0.6 * noise(x * 0.02 + 9, z * 0.02));
+    // gullies: the creases of the ridged noise run dark
+    c.lerp(dark, smooth(0.45, 0.85, 1 - ridged(x * 0.045 + 3, z * 0.045 + 1, 3)) * 0.75);
+    c.lerp(dark, (noise(x * 0.4, z * 0.4) - 0.5) * 0.25);
+    // green where it is gentle enough to hold soil, and scrub in patches lower down
+    const low = 1 - smooth(snowLine * 0.35, snowLine * 0.7, y);
+    c.lerp(grass, smooth(0.66, 0.88, up) * low);
+    c.lerp(scrub, smooth(0.5, 0.75, noise(x * 0.07, z * 0.07)) * smooth(0.35, 0.55, up) * low * 0.85);
+    const line = snowLine + (noise(x * 0.04, z * 0.04) - 0.5) * 30;
+    c.lerp(snow, smooth(line, line + 12, y) * smooth(0.3, 0.62, up));
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -114,14 +133,17 @@ function grid(x0: number, x1: number, z0: number, z1: number, step: number, heig
 function ring(r0: number, r1: number, segs: number, rings: number, seed: number) {
   const pos: number[] = [], idx: number[] = [];
   for (let j = 0; j <= rings; j++) {
-    const r = r0 + ((r1 - r0) * j) / rings;
+    // rings closer together near the inside edge, where the foothills are seen closest
+    const k = (j / rings) ** 1.3;
+    const r = r0 + (r1 - r0) * k;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      // rising from the valley floor to the crests, then falling away behind them
-      const k = (r - r0) / (r1 - r0);
-      const swell = Math.sin(Math.PI * Math.min(1, k * 1.25)) * (0.55 + 0.45 * noise(a * 3 + seed, seed));
-      const y = j === 0 ? -1 : (40 + 130 * ridged(Math.cos(a) * 3 + seed, Math.sin(a) * 3 + r * 0.004, 5)) * swell;
+      // rising from the valley floor through foothills to the crests, then falling away behind them; the ridges
+      // are noise over the ground itself, so spurs and valleys run in every direction, not only round the ring
+      const env = smooth(0, 0.45, k) * (1 - smooth(0.75, 1, k)) * (0.45 + 0.55 * noise(x * 0.004 + seed, z * 0.004));
+      const h = 25 + 150 * ridged(x * 0.0075 + seed, z * 0.0075 - seed, 6);
+      const y = j === 0 ? -1 : h * env + 6 * noise(x * 0.05, z * 0.05) * env;
       pos.push(x, y, z);
     }
   }
@@ -152,11 +174,11 @@ export function buildMountains(): Side {
   group.add(south, north);
 
   // the north mountain, with the trail's bench and the ledge in it
-  const rock = hazy(surface("rock", { color: "#ffffff", tile: 7, bumpsOnly: true }));
+  const rock = hazy(surface("rock", { color: "#ffffff", tile: 5, normal: 0.3, bumpsOnly: true }));
   rock.vertexColors = true;
   // the rock photo is too dark to carry colour: its bumps stay, the paint (grass, rock, snow) is the colour
   const ng = grid(-140, 140, -190, FOOT + 0.5, 2.5, northHeight);
-  paint(ng, 92);
+  paint(ng, 92, NEAR);
   const near = new THREE.Mesh(ng, rock);
   near.userData.ownShadow = true;
   near.userData.keep = true;
@@ -164,10 +186,10 @@ export function buildMountains(): Side {
   group.add(near);
 
   // the rings of far peaks, one mesh each, flat-lit by the sky and fading into the haze
-  const far = hazy(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.78);
+  const far = hazy(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.7);
   for (const [r0, r1, seed] of [[150, 330, 1.3], [300, 620, 4.7]] as const) {
-    const g = ring(r0, r1, 200, 10, seed);
-    paint(g, 150);
+    const g = ring(r0, r1, 320, 44, seed);
+    paint(g, 120, FAR);
     const m = new THREE.Mesh(g, far);
     m.userData.ownShadow = true;
     m.userData.keep = true; // its colours live in a vertex attribute the bake would drop
@@ -183,6 +205,24 @@ export function buildMountains(): Side {
     if (!clear && !river && northHeight(x, z) < 1) trees.push([x, 0, z]);
   }
   group.add(impostorMesh(jacaranda(), trees, trees.map((_, i) => 0.3 + hash(83, i) * 0.15), trees.map((_, i) => hash(84, i) * 6.28)));
+
+  // scrub and small trees clinging to the mountain's lower slopes, clear of the trail and the ledge
+  const bush: [number, number, number][] = [];
+  const trailGap = (x: number, z: number) => {
+    let d = Infinity;
+    for (let i = 1; i < TRAIL.length; i++) d = Math.min(d, segDist(x, z, TRAIL[i - 1], TRAIL[i]));
+    return d;
+  };
+  for (let i = 0; bush.length < 90 && i < 2000; i++) {
+    const x = (hash(85, i) - 0.5) * 120, z = FOOT - 2 - hash(86, i) * 50;
+    const y = northHeight(x, z);
+    if (y < 1 || y > 55 || trailGap(x, z) < 3.5) continue;
+    if (x > LEDGE.x0 - 3 && x < LEDGE.x1 + 3 && z < LEDGE.z0 + 3) continue;
+    // more of them low down, where there is soil
+    if (hash(87, i) > 1 - y / 70) continue;
+    bush.push([x, y - 0.3, z]);
+  }
+  group.add(impostorMesh(jacaranda(), bush, bush.map((_, i) => 0.09 + hash(88, i) * 0.1), bush.map((_, i) => hash(89, i) * 6.28)));
 
   group.traverse((o) => {
     o.raycast = () => {};

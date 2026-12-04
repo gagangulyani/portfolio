@@ -9,28 +9,27 @@ import { boatPose, waterDisc, waterSurface, type WaterLook } from "../water";
 import { LAKE, PLOT } from "../outdoor";
 
 // The calm side, south of the house (the front, where you arrive): a meadow moving in the wind down to a still
-// lake with a small boat riding its waves, hazy ridges with a windmill on the far rise, birds, slow clouds, a tree
+// lake with a small boat riding its waves, rolling hills with a windmill on the first rise, birds, a tree
 // with a swing, and fireflies at dusk.
 
 export type Side = { group: THREE.Group; update(t: number, dt: number, viewer?: THREE.Vector3): void; onPreset(p: Preset): void };
 
 const SOUTH: V3 = [0, 0, 34];
 
-/** A ridge silhouette standing upright, facing the house. */
-function ridge(width: number, height: number, seed: number) {
-  const s = new THREE.Shape();
-  s.moveTo(-width / 2, -1);
-  // a few octaves of waves, each twice as fine and half as tall: a soft, natural ridge line rather than a smooth
-  // curve (nature's skylines sit in the mid range of roughness people find calming)
-  const n = 96;
-  for (let i = 0; i <= n; i++) {
-    const u = i / n;
-    let y = 0.55 + 0.3 * Math.sin(u * 5.1 + seed);
-    for (let o = 1, a = 0.12, f = 13; o <= 4; o++, a *= 0.5, f *= 2.1) y += a * Math.sin(u * f + seed * (o + 1.3));
-    s.lineTo(-width / 2 + u * width, height * y);
-  }
-  s.lineTo(width / 2, -1);
-  return new THREE.ShapeGeometry(s);
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The rolling hills south of the lake, past the meadow's long grass: a first low rise (the windmill's), then
+ * higher downs behind it, easing out to the valley floor at the sides.
+ */
+export function southHill(x: number, z: number) {
+  if (z < 42) return 0;
+  const near = smooth(42, 64, z) * (4 + 3 * Math.sin(x * 0.045 + 1.3) + 2 * Math.sin(x * 0.11 - z * 0.05));
+  const far = smooth(66, 105, z) * (7 + 5 * Math.sin(x * 0.03 + 0.4) + 2.5 * Math.sin(x * 0.08 + z * 0.04));
+  return Math.max(0, near + far) * (1 - smooth(90, 128, Math.abs(x)));
 }
 
 
@@ -109,26 +108,25 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
   const group = new THREE.Group();
   group.name = "calm";
 
-  // three ridges, further ones hazier (coloured toward the horizon on each preset)
-  const ridges = [
-    { z: 72, w: 170, h: 16, base: "#47614a", haze: 0.6 },
-    { z: 56, w: 140, h: 11, base: "#3e5f40", haze: 0.38 },
-    { z: 42, w: 110, h: 6, base: "#365a36", haze: 0.18 },
-  ].map((r, i) => {
-    const mat = new THREE.MeshBasicMaterial({ color: r.base, fog: false });
-    const m = new THREE.Mesh(ridge(r.w, r.h, i * 1.7 + 0.4), mat);
-    m.position.set(0, -0.05, r.z);
-    m.rotation.y = Math.PI;
-    group.add(m);
-    return { mat, base: new THREE.Color(r.base), haze: r.haze };
-  });
-
   // meadow from the front lawn out to the hills
-  const meadowMat = surface("lawn", { color: "#a9c792", tile: 4 });
+  const meadowMat = surface("lawn", { color: "#93ad7a", tile: 6 });
   const meadow = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(200, 80), 200, 80), meadowMat);
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.set(0, -0.03, 51.9);
   group.add(meadow);
+  // the hills themselves: real ground rising out of the meadow (their grass the meadow's), fading into the haze
+  const hillGeo = new THREE.PlaneGeometry(260, 110, 104, 44).rotateX(-Math.PI / 2).translate(0, 0, 42 + 55);
+  const hp = hillGeo.attributes.position, huv = hillGeo.attributes.uv;
+  for (let i = 0; i < hp.count; i++) {
+    const x = hp.getX(i), z = hp.getZ(i);
+    hp.setY(i, southHill(x, z) - 0.02);
+    huv.setXY(i, x, -z); // metres, like the meadow's
+  }
+  hillGeo.computeVertexNormals();
+  const hills = new THREE.Mesh(hillGeo, meadowMat);
+  hills.userData.keep = true; // shaped by hand here: the bake would gain nothing
+  hills.receiveShadow = true;
+  group.add(hills);
 
   // the lake between the hedge and the hills: real water, deepest in the middle
   const lake = waterSurface(waterDisc(LAKE.rx, LAKE.rz, 3.2), look, mirror, { boat: { value: new THREE.Vector2(-8, 25) } });
@@ -190,7 +188,7 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
   // the windmill on the far rise, off to the right of the view from the porch (toward the evening sun): a tapered
   // tower, a dark cap, and four sails turning at 12 rpm
   const mill = new THREE.Group();
-  mill.position.set(-26, 0, 50);
+  mill.position.set(-26, southHill(-26, 50) - 0.3, 50);
   mill.rotation.y = Math.PI - 0.45; // sails face the house
   const cream = new THREE.MeshStandardMaterial({ color: "#efe6d4", roughness: 0.85 });
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.4, 9, 8), cream);
@@ -253,35 +251,6 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
   const birds = new THREE.InstancedMesh(birdGeo, birdMat, 18);
   group.add(birds);
 
-  // slow white clouds over the hills: something to rest the eyes on (the chaos side's clouds are lit by fire)
-  const puff = document.createElement("canvas");
-  puff.width = puff.height = 64;
-  const pg = puff.getContext("2d")!;
-  const pgrad = pg.createRadialGradient(32, 32, 0, 32, 32, 32);
-  pgrad.addColorStop(0, "rgba(255,255,255,0.9)");
-  pgrad.addColorStop(1, "rgba(255,255,255,0)");
-  pg.fillStyle = pgrad;
-  pg.fillRect(0, 0, 64, 64);
-  const puffMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(puff), color: "#ffffff", transparent: true, depthWrite: false, opacity: 0.7, fog: false });
-  // 8 clouds of 4 puffs each, all one draw call; the puffs face the house
-  const puffs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateY(Math.PI), puffMat, 32);
-  group.add(puffs);
-  const clouds = Array.from({ length: 8 }, (_, i) => ({
-    x0: -90 + i * 23 + hash(44, i) * 10, y: 15 + hash(45, i) * 7, z: 50 + hash(46, i) * 25,
-    parts: Array.from({ length: 4 }, (_, k) => {
-      const w = 9 + hash(40 + i, k) * 8;
-      return { dx: (k - 1.5) * 5 + hash(41 + i, k) * 3, dy: hash(42 + i, k) * 2, dz: hash(43 + i, k) * 3, w };
-    }),
-  }));
-  const cm = new THREE.Matrix4(), cq = new THREE.Quaternion(), cs = new THREE.Vector3(), cp = new THREE.Vector3();
-  const placeClouds = (t: number) => {
-    clouds.forEach((k, i) => {
-      const x = ((k.x0 + t * 0.25 + 90) % 180) - 90;
-      k.parts.forEach((pt, j) => puffs.setMatrixAt(i * 4 + j, cm.compose(cp.set(x + pt.dx, k.y + pt.dy, k.z + pt.dz), cq, cs.set(pt.w, pt.w * 0.45, 1))));
-    });
-    puffs.instanceMatrix.needsUpdate = true;
-  };
-  placeClouds(0);
 
   // fireflies over the hedge and the lake
   const nFly = 60;
@@ -302,8 +271,8 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
   group.add(flies);
 
   group.traverse((o) => (o.raycast = () => {}));
-  // what the water's mirror shows: the hills, the boat, the mill, the tree, the clouds (not the grass, nor the lake)
-  [...ridges.map((r) => group.children.find((c) => (c as THREE.Mesh).material === r.mat)!), mill, boat, tree, puffs, birds].forEach((o) => o?.traverse((x) => x.layers.enable(1)));
+  // what the water's mirror shows: the hills, the boat, the mill, the tree, the birds (not the grass, nor the lake)
+  [hills, mill, boat, tree, birds].forEach((o) => o?.traverse((x) => x.layers.enable(1)));
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), e = new THREE.Euler();
   const place = (t: number) => {
@@ -332,7 +301,6 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
       boat.rotation.z = pose.pitch;
       boat.rotation.x = pose.roll;
       place(t);
-      placeClouds(t);
       // the swing tree breathes in the wind
       tree.rotation.z = Math.sin(t * 0.6) * 0.012;
       swing.rotation.z = Math.sin((t * Math.PI * 2) / 4) * THREE.MathUtils.degToRad(8);
@@ -343,14 +311,10 @@ export function buildCalm(reduced: boolean, look: WaterLook, mirror: { width: nu
       a.needsUpdate = true;
     },
     onPreset(pr) {
-      const horizon = new THREE.Color(pr.skyHorizon);
-      ridges.forEach((r) => r.mat.color.copy(r.base).lerp(horizon, r.haze).multiplyScalar(0.35 + 0.65 * Math.min(1, pr.hemi)));
-      meadowMat.color.copy(ridges[2].base).multiplyScalar(0.8);
       birdMat.color.set(pr.stars > 0.5 ? "#0c0d12" : "#2a2a30");
       // fireflies and the moon on the lake belong to the evening
       flyMat.opacity = pr.cityLights;
       flies.visible = pr.cityLights > 0.01;
-      puffMat.color.set(pr.skyHorizon).lerp(new THREE.Color("#ffffff"), 0.6).multiplyScalar(0.3 + 0.7 * Math.min(1, pr.hemi));
     },
   };
 }

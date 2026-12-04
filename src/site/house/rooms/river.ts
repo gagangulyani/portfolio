@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { instances, surface, uvTimes } from "../assets";
-import { RIVER, partLevel, wallHeight } from "../outdoor";
+import { PART_NEAR, RIVER, partLevel, wallHeight } from "../outdoor";
 import { setRiverOpen } from "../plan";
 import { waterGrid, waterSurface, type WaterLook } from "../water";
 import type { Preset } from "../daylight";
@@ -30,7 +30,7 @@ export function buildRiver(look: WaterLook, reduced: boolean, mirror: { width: n
   for (const s of [1, -1]) {
     const len = Math.hypot(RIVER.bank, RIVER.bed);
     const bank = new THREE.Mesh(uvTimes(new THREE.PlaneGeometry(W, len), W, len), bankMat);
-    bank.rotation.x = -Math.PI / 2 + s * Math.atan2(-RIVER.bed, RIVER.bank);
+    bank.rotation.x = -Math.PI / 2 - s * Math.atan2(-RIVER.bed, RIVER.bank); // each falls toward the middle
     const edge = s > 0 ? RIVER.south : RIVER.north;
     bank.position.set(0, RIVER.bed / 2, edge - (s * RIVER.bank) / 2);
     group.add(bank);
@@ -48,10 +48,10 @@ export function buildRiver(look: WaterLook, reduced: boolean, mirror: { width: n
 
   // the water: fine columns where it parts (the faces of its walls are the columns at the gap's edge), coarse elsewhere
   const g = RIVER.gap / 2;
-  const half = [g, g + 0.05, g + 0.3, g + 0.7, g + 1.2, g + 2, g + 3, g + 4.5, g + 7, g + 11, 18, 30, 50, 80, 120, 170, 220];
+  const half = [g, g + 0.05, g + 0.3, g + 0.7, g + 1.2, g + 2, g + 3, g + 4, g + 5, g + 6.5, g + 8, g + 9.5, g + 11, g + 12.5, g + 14, 18, 30, 50, 80, 120, 170, 220];
   const xs = [...half.map((x) => -x).reverse(), -g + 0.05, -g * 0.5, 0, g * 0.5, g - 0.05, ...half];
   const depth = (_x: number, z: number) => Math.min(3, 0.1 + 0.9 * Math.min(RIVER.south - z, z - RIVER.north));
-  const water = waterSurface(waterGrid(xs, RIVER.south + 0.2, RIVER.north - 0.2, 16, depth), look, mirror, {
+  const water = waterSurface(waterGrid(xs, RIVER.south + 0.2, RIVER.north - 0.2, 44, depth), look, mirror, {
     gap: { value: RIVER.gap },
     flow: { value: 0.12 },
     bedY: { value: RIVER.bed },
@@ -77,7 +77,7 @@ export function buildRiver(look: WaterLook, reduced: boolean, mirror: { width: n
     update(_t, dt, viewer) {
       if (!viewer) return;
       const d = crossingDistance(viewer.x, viewer.z);
-      level = reduced ? (d < 20 ? 1 : 0) : partLevel(level, d, dt);
+      level = reduced ? (d < PART_NEAR ? 1 : 0) : partLevel(level, d, dt);
       // reduced motion: the walls stand at once, but fade in rather than rise
       u.lift.value = wallHeight(level);
       u.drain.value = level;

@@ -18,7 +18,8 @@ export class Glow {
   private at: number[] = [];
   private sizes: number[] = [];
   private haloMat: THREE.ShaderMaterial | null = null;
-  private off = new THREE.Color("#5a4c3a");
+  // unlit, the frosted glass is pale, as it is by day
+  private off = new THREE.Color("#b9b3a6");
   private on = new THREE.Color("#ffd59a").multiplyScalar(1.6);
   /** each lamp that may also cast real light, when it is among the nearest */
   lights: LightDef[] = [];
@@ -132,7 +133,8 @@ export function buildGrounds(): Side & { lights: LightDef[] } {
   group.name = "grounds";
   const glow = new Glow();
   const stone = surface("sandstone", { color: "#e2d3b8", tile: 0.8 });
-  const wood = surface("deck", { color: "#a47c58", tile: 1 });
+  // weathered oak, gone grey-brown in the open
+  const wood = surface("oak", { color: "#9c8f7c", tile: 1 });
   const metal = new THREE.MeshStandardMaterial({ color: "#2b2622", roughness: 0.5, metalness: 0.6 });
 
   // the hedge all round, with gaps for the front and back gates
