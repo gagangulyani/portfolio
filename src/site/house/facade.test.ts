@@ -43,7 +43,7 @@ describe("outerFaces", () => {
   it("names the room behind each opening, so a gated room's windows can be curtained while it is not loaded", () => {
     const kinds = (room: string) => faces.flatMap((f) => f.openings.filter((o) => o.room === room).map((o) => `${o.kind} ${f.wall}`)).sort();
     expect(kinds("studio")).toEqual(["window n"]);
-    expect(kinds("contact")).toEqual(["glass e", "glass n", "glass w"]);
+    expect(kinds("contact")).toEqual(["door n", "glass e", "glass n", "glass n", "glass w"]);
     expect(kinds("mosh")).toEqual([]);
   });
 });

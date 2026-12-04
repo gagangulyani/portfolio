@@ -14,7 +14,11 @@ export const inRect = (x: number, z: number, r: Rect) => x >= r[0] && x <= r[1] 
 
 export const STAIRS: Rect = [0.9, 2.35, -3.48, 1.0];
 export const ramp = (z: number) => THREE.MathUtils.clamp(((1.0 - z) / 0.28) * 0.2, 0, UP);
-export type Opening = { wall: "n" | "s" | "e" | "w"; at: number; width: number; height: number; bottom?: number; kind: "door" | "arch" | "window" | "glass" };
+export type Opening = {
+  wall: "n" | "s" | "e" | "w"; at: number; width: number; height: number; bottom?: number; kind: "door" | "arch" | "window" | "glass";
+  /** a door in a glass wall: a sliding pane, framed like the glass round it */
+  glazed?: boolean;
+};
 export type RoomBox = {
   x0: number; x1: number; z0: number; z1: number; y0: number; h: number;
   openings: Opening[];
@@ -71,7 +75,8 @@ export const ROOMS: Record<Exclude<RoomId, "stoa">, RoomBox> = {
   },
   contact: {
     x0: -2.5, x1: 2.5, z0: -9, z1: -5, y0: 0, h: 3.0,
-    openings: [door("s", -1.95, 0.9), glass("n", 0, 4.9), glass("e", -7, 3.9), glass("w", -7, 3.9)],
+    // the north glass in three: a fixed pane each side and, in the middle, the back door, slid open onto the deck
+    openings: [door("s", -1.95, 0.9), glass("n", -1.55, 1.8), { ...door("n", 0, 1.3, 0, 2.7), glazed: true }, glass("n", 1.55, 1.8), glass("e", -7, 3.9), glass("w", -7, 3.9)],
   },
 };
 

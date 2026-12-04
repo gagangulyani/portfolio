@@ -12,7 +12,7 @@ import type { RoomId } from "./shared";
 
 type Wall = "n" | "s" | "e" | "w";
 /** An opening in an outside face; `room` is the room it lets into. */
-export type FaceOpening = { room: RoomId; at: number; width: number; bottom: number; height: number; kind: Opening["kind"] };
+export type FaceOpening = { room: RoomId; at: number; width: number; bottom: number; height: number; kind: Opening["kind"]; glazed?: boolean };
 /** A rectangle of outside wall: on `wall` side of `room`, at plane `at` (z for n/s, x for e/w), from..to along it. */
 export type Face = { room: RoomId; wall: Wall; at: number; from: number; to: number; y0: number; y1: number; openings: FaceOpening[] };
 
@@ -70,7 +70,7 @@ export function outerFaces(): Face[] {
           .forEach(([y0, y1]) => {
             const openings = b.openings
               .filter((op) => op.wall === wall && op.at > a && op.at < c)
-              .map((op) => ({ room: id, at: op.at, width: op.width, bottom: b.y0 + (op.bottom ?? 0), height: op.height, kind: op.kind }))
+              .map((op) => ({ room: id, at: op.at, width: op.width, bottom: b.y0 + (op.bottom ?? 0), height: op.height, kind: op.kind, glazed: op.glazed }))
               .filter((op) => op.bottom < y1 && op.bottom + op.height > y0);
             raw.push({ room: id, wall, at: s.at, from: a, to: c, y0, y1, openings });
           });
@@ -245,7 +245,7 @@ export function buildBlinds(gated: RoomId[], mat: { pane: THREE.Material; bar: T
   outerFaces().forEach((f) => {
     const { slab } = frame(f);
     f.openings
-      .filter((o) => gated.includes(o.room) && o.kind !== "door" && o.kind !== "arch")
+      .filter((o) => gated.includes(o.room) && (o.kind === "window" || o.kind === "glass" || o.glazed))
       .forEach((o) => {
         if (!parts.has(o.room)) parts.set(o.room, new THREE.Group());
         const b = parts.get(o.room)!;
@@ -320,12 +320,12 @@ export function buildFacade(gated: RoomId[] = []) {
         slab(stone, a - 0.1, b + 0.1, top, top + 0.1, 0.05, SKIN, g);
         slab(stone, a - 0.16, b + 0.16, o.bottom - 0.07, o.bottom, 0.16, SKIN, g);
         slab(stone, a - 0.3, b + 0.3, top + 0.16, top + 0.22, 0.5, SKIN, g);
-      } else if (o.kind === "door") {
+      } else if (o.kind === "door" && !o.glazed) {
         slab(stone, a - 0.12, a, o.bottom, top + 0.12, 0.06, SKIN, g);
         slab(stone, b, b + 0.12, o.bottom, top + 0.12, 0.06, SKIN, g);
         slab(stone, a - 0.12, b + 0.12, top, top + 0.12, 0.06, SKIN, g);
         slab(stone, a - 0.6, b + 0.6, top + 0.42, top + 0.5, 0.85, SKIN, g);
-      } else if (o.kind === "glass") {
+      } else if (o.kind === "glass" || o.glazed) {
         slab(stone, a - 0.25, b + 0.25, top + 0.12, top + 0.18, 0.45, SKIN, g);
       }
     });

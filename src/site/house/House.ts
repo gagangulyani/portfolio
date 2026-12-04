@@ -23,6 +23,7 @@ import { buildRain } from "./rooms/rain";
 import { waterLook } from "./water";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
+import { GuideTrail } from "./guide";
 import { RUN, holdStep, inReach, mouseLook, stickLook, verbFor, type Hold } from "../controls";
 
 /** Seen from the porch, the hall or a window you can stand at: loaded before the house shows. */
@@ -49,6 +50,8 @@ type Callbacks = {
   onLoading?: (text: string | null) => void;
   /** what the dot in the middle is on, within reach: something to use ("Open", "Studio"), or null */
   onAim?: (a: { verb: string; label: string; action: Action } | null) => void;
+  /** walking you to a room you picked ("The Stoa"), or null once there or once you take over */
+  onHeading?: (title: string | null) => void;
   /** the mouse was taken (game-style look) or given back (Esc) */
   onLock?: (locked: boolean) => void;
   /** holding E (or the phone's action button) to open: how full the ring is, 0..1 */
@@ -129,6 +132,9 @@ export class House {
   private pitch = 0;
   private path: { to: THREE.Vector3; yaw?: number; pitch?: number }[] = [];
   private arriveSpot: Spot | null = null;
+  /** the room you are being walked to, and the dots on the floor showing the way */
+  private heading: string | null = null;
+  private guide = new GuideTrail();
   private turnGoal: { yaw: number; pitch: number } | null = null;
   private keys = new Set<string>();
   /** On-screen stick for touch: x steps sideways, y walks (-1 forward). Looking is a drag on the house. */
@@ -220,6 +226,7 @@ export class House {
     this.stoaGroup = stoa.group;
     this.rain = buildRain(!!phone);
     this.scene.add(this.rain.object);
+    this.scene.add(this.guide.mesh);
     this.daylight.onChange((p) => {
       const u = look;
       u.sunDir.value.set(...p.sunDir).normalize();
@@ -276,7 +283,7 @@ export class House {
         room.group.children.filter((c) => c.userData.doorway).forEach((c) => this.rooms[0].group.add(c));
       if (room.door?.pivot) {
         const d = room.door;
-        this.doors.push({ pivot: d.pivot!, open: d.open ?? 1.75, a: 0, at: [new THREE.Vector3(...d.inside), new THREE.Vector3(...d.outside)], room: room.id, name: DOOR_NAME[room.id] ?? room.name });
+        this.doors.push({ pivot: d.pivot!, open: d.open ?? 1.75, a: 0, at: [d.inside, d.outside, ...(d.near ?? [])].map((p) => new THREE.Vector3(...p)), room: room.id, name: DOOR_NAME[room.id] ?? room.name });
       }
     });
     // porch outside the front door
@@ -593,6 +600,8 @@ export class House {
     this.routeTo(new THREE.Vector3(...pos), s.yaw, s.pitch);
     this.arriveSpot = s;
     this.sent = { i: spots.indexOf(s), at: pos };
+    this.heading = s.title;
+    this.cb.onHeading?.(s.title);
   }
 
   startTour() {
@@ -674,13 +683,28 @@ export class House {
     const outFrom = !inHouse(this.pos.x, this.pos.z), outTo = !inHouse(target.x, target.z);
     const feet = (p: THREE.Vector3): P3 => [p.x, p.y - EYE, p.z];
     const eye = (p: P3) => new THREE.Vector3(p[0], p[1] + EYE, p[2]);
-    // the front door, inside and out
+    // the front door, inside and out; and the back door, out of the garden room onto the deck
     const hallSide = new THREE.Vector3(0, EYE, 2.2), porch: P3 = [0, 0, 4.4];
+    const backSide = new THREE.Vector3(0, EYE, -8.2), deck: P3 = [0, 0, -9.9];
+    // across the garden room clear of the tall plant by its door
+    const pastPlant = new THREE.Vector3(-0.5, EYE, -6.3);
     let pts: THREE.Vector3[];
     if (!outFrom && !outTo) pts = this.indoorWay(this.pos, target);
-    else if (!outFrom) pts = [...this.indoorWay(this.pos, hallSide), hallSide, ...spineRoute(porch, feet(target)).slice(0, -1).map(eye)];
-    else if (!outTo) pts = [...spineRoute(feet(this.pos), porch).slice(1).map(eye), hallSide, ...this.indoorWay(hallSide, target)];
-    else pts = spineRoute(feet(this.pos), feet(target)).slice(1, -1).map(eye);
+    else if (outFrom && outTo) pts = spineRoute(feet(this.pos), feet(target)).slice(1, -1).map(eye);
+    else {
+      // whichever door makes the shorter walk; the back one only once the garden room is in
+      const inside = outFrom ? target : this.pos, outside = feet(outFrom ? this.pos : target);
+      const way = (door: THREE.Vector3, step: P3) => {
+        const indoor = [...this.indoorWay(inside, door), door];
+        const outdoor = spineRoute(step, outside).map(eye);
+        return [...indoor, ...outdoor].reduce((d, p, i, all) => (i ? d + p.distanceTo(all[i - 1]) : d), inside.distanceTo(indoor[0]));
+      };
+      const back = this.canEnter(backSide.x, backSide.y, backSide.z) && way(backSide, deck) < way(hallSide, porch);
+      const [door, step] = back ? [backSide, deck] : [hallSide, porch];
+      const via = back ? [pastPlant] : [];
+      if (!outFrom) pts = [...this.indoorWay(this.pos, door), ...via, door, ...spineRoute(step, feet(target)).slice(0, -1).map(eye)];
+      else pts = [...spineRoute(feet(this.pos), step).slice(1).map(eye), door, ...via, ...this.indoorWay(door, target)];
+    }
     pts.push(target);
     if (this.reduce) {
       const ready = this.canEnter(target.x, target.y, target.z);
@@ -1193,6 +1217,12 @@ export class House {
     const t = this.clock.elapsedTime;
     // the intro walk waits until the house is ready and showing
     if (this.isReady) this.walk(dt);
+    // the guide: gone once you are there, or once you take over and the walk is dropped
+    if (this.heading && !this.path.length && !this.cutTo) {
+      this.heading = null;
+      this.cb.onHeading?.(null);
+    }
+    if (this.heading || this.guide.mesh.count) this.guide.show(this.pos.toArray(), this.heading ? this.path.map((p) => p.to.toArray()) : [], EYE, t);
     tickPhotos(this.photoOwner, t);
 
     // tour dwell

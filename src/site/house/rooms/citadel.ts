@@ -235,7 +235,7 @@ export function placeReminders(ctx: Ctx, rooms: Room[]) {
   // --- garden room: a plate on the ledge at the foot of the glass, facing you as you face the mountain
   const imagination = byId("imagination");
   const gp = plate(imagination.text, 0.6, 0.09, 0.03);
-  add("contact", place(gp, { pos: [0, 0.33, -8.76], ry: 0, rx: -0.5 }));
+  add("contact", place(gp, { pos: [-1.05, 0.33, -8.76], ry: 0, rx: -0.5 }));
   remind(ctx, gp, imagination);
 
   // --- rooftop: a sticker on the phone on its stand

@@ -191,6 +191,7 @@ export function Home() {
   const [touring, setTouring] = useState(false);
   const [lost, setLost] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
+  const [heading, setHeading] = useState<string | null>(null);
   const [map, setMap] = useState(false);
   const [playing, setPlaying] = useState(false);
   // the on-screen controls: keycaps on a computer, two sticks on a phone; hidden or shown from the bar
@@ -306,6 +307,7 @@ export function Home() {
       setLost(true);
     },
     onLoading: setLoading,
+    onHeading: setHeading,
     onAim: setAim,
     onLock: setLocked,
     onHold: setHold,
@@ -365,6 +367,13 @@ export function Home() {
             <Hand size={18} aria-hidden="true" /> <strong>Hold</strong> <span>{aim.verb} {aimLabel}</span>
             <i className="hold-bar" style={{ transform: `scaleX(${shownHold})` }} />
           </button>
+        )}
+
+        {/* walking you to the room you picked: where to, until you are there or take over */}
+        {heading && !map && (
+          <p className="house-heading" aria-live="polite">
+            <span aria-hidden="true">→</span> Heading to <strong>{heading}</strong>
+          </p>
         )}
 
         {/* a door waiting for its room: the brass line under the door shows it; this tells screen readers */}

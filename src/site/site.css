@@ -406,6 +406,15 @@ html.no-scroll, html.no-scroll body { height: 100%; overflow: hidden; overscroll
 @media (max-width: 759px) { .hint-strip { left: .75rem; max-width: calc(100% - 1.5rem); } .house.hud-on:not(.is-touch) .house-card { bottom: 11.5rem; } }
 .house.hud-on.is-touch .house-card { bottom: calc(13.75rem + env(safe-area-inset-bottom)); }
 
+/* ---- where the house is walking you: a pill at the top, the way itself lit on the floor ---- */
+.house-heading {
+  position: absolute; z-index: 2; left: 50%; top: calc(1rem + env(safe-area-inset-top)); transform: translateX(-50%); margin: 0;
+  display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .95rem; border-radius: 999px; white-space: nowrap; pointer-events: none;
+  background: rgba(20,18,16,.8); border: 1px solid rgba(201,164,92,.45); color: var(--paper); font-size: .9rem;
+}
+.house-heading strong { color: var(--brass); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .house-heading { animation: pagein .35s ease both; } }
+
 /* ---- the dot in the middle: where you are pointing. On something you can use it opens into a brass ring ---- */
 .reticle {
   position: absolute; z-index: 2; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; pointer-events: none;

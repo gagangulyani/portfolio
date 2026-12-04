@@ -29,7 +29,8 @@ export type Room = {
   lazy: Lazy[];
   lights: LightDef[];
   /** the way in from the hall (route points), and the door leaf if there is one */
-  door?: { inside: V3; outside: V3; pivot?: THREE.Object3D; open?: number };
+  /** `near`: more places from which the door swings open (and the room shows), such as another way in */
+  door?: { inside: V3; outside: V3; pivot?: THREE.Object3D; open?: number; near?: V3[] };
   update?: (t: number, dt: number, beat: number) => void;
   /** Called when the outside light changes. */
   onPreset?: (p: Preset) => void;

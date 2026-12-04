@@ -42,9 +42,20 @@ export function buildGarden(ctx: Ctx): Room {
   const cedar = M.std("#a37b55", 0.8);
   for (let x = R.x0 + 0.4; x < R.x1 - 0.2; x += 0.6) box(0.07, 0.08, D - 0.12, cedar, [x, R.h - 0.04, (R.z0 + R.z1) / 2], g);
 
-  // slim black mullions: the north glass in three panes, the middle one framing the mountain; one on each side wall
+  // slim black mullions, one on each side wall; the north glass's middle is the back door, its pane slid open
+  // across the outside of the east pane, so the mountain still shows through the gap
   const frame = M.std("#16191c", 0.5, 0.3);
-  [-1.5, 1.5].forEach((x) => box(0.035, 2.4, 0.06, frame, [x, 1.5, R.z0 + 0.03], g));
+  const DW = 1.3, DH = 2.7;
+  [-DW / 2, DW / 2].forEach((x) => box(0.05, DH, 0.07, frame, [x, DH / 2, R.z0 + 0.03], g));
+  box(DW + 0.1, 0.05, 0.07, frame, [0, DH, R.z0 + 0.03], g);
+  box(DW - 0.04, 0.02, 0.12, M.std("#3a2c22", 0.6), [0, 0.01, R.z0], g); // the threshold
+  const slid = new THREE.Group();
+  const paneGlass = new THREE.MeshStandardMaterial({ color: "#cfe0e4", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false });
+  box(DW - 0.06, DH - 0.06, 0.01, paneGlass, [0, DH / 2, 0], slid);
+  [-1, 1].forEach((sx) => box(0.04, DH, 0.04, frame, [sx * (DW / 2 - 0.02), DH / 2, 0], slid));
+  [0.02, DH - 0.02].forEach((y) => box(DW, 0.04, 0.04, frame, [0, y, 0], slid));
+  slid.position.set(DW, 0, R.z0 - 0.07);
+  g.add(slid);
   [R.x0 + 0.03, R.x1 - 0.03].forEach((x) => box(0.06, 2.4, 0.035, frame, [x, 1.5, -7], g));
 
   // daylight through all three glass walls (normals point into the room)
@@ -54,8 +65,9 @@ export function buildGarden(ctx: Ctx): Room {
     { center: [R.x0, 1.5, -7], width: 3.9, height: 2.4, normal: [1, 0, 0], floorY: 0 },
   );
 
-  // a cedar ledge along the foot of the north glass, the inside edge of the deck. Its middle stays bare.
-  box(W - 0.12, 0.3, 0.3, cedar, [0, 0.15, R.z0 + 0.21], g);
+  // a cedar ledge along the foot of the north glass, the inside edge of the deck, either side of the back door
+  const lw = (W - 0.12 - DW - 0.1) / 2;
+  [-1, 1].forEach((sx) => box(lw, 0.3, 0.3, cedar, [sx * (DW / 2 + 0.05 + lw / 2), 0.15, R.z0 + 0.21], g));
 
   const hi = neon("Say hi", "#ffc27a", 1.7, 0.5);
   // over the door wall, facing the garden, for when you turn to leave
@@ -140,7 +152,7 @@ export function buildGarden(ctx: Ctx): Room {
     board.add(card);
     hot(ctx, card, title, sub, action);
   });
-  const bx = 0.8, bz = -8.35;
+  const bx = 1.15, bz = -8.3; // east of the back door
   board.position.set(bx, 0, bz);
   board.rotation.y = Math.atan2(0 - bx, -5.6 - bz); // face the contact tour stop
   g.add(board);
@@ -157,11 +169,11 @@ export function buildGarden(ctx: Ctx): Room {
   put(plant("aloe", 0.3), 2.08, 0, -6.05, 0.5);
   put(hangingPlant(R.h, 0.85), -1.95, 0, -8.55);
   // on the ledge: a moss ball in a shallow bowl, and a small leafy plant
-  cyl(0.14, 0.1, 0.07, M.std("#d9cfbd", 0.9), [-1.1, 0.335, -8.83], g, 20);
+  cyl(0.14, 0.1, 0.07, M.std("#d9cfbd", 0.9), [-1.62, 0.335, -8.83], g, 20);
   const moss = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), new THREE.MeshStandardMaterial({ color: "#5a7d3a", roughness: 1 }));
-  moss.position.set(-1.1, 0.44, -8.83);
+  moss.position.set(-1.62, 0.44, -8.83);
   g.add(moss);
-  put(plant("leafy", 0.42), -0.62, 0.3, -8.79, 2.0);
+  put(plant("leafy", 0.42), -2.05, 0.3, -8.79, 2.0);
   // a sprig in a bud vase on the table
   cyl(0.022, 0.03, 0.12, M.std("#5f7f8a", 0.3), [tx - 0.16, ty + 0.06, tz - 0.07], g, 12);
   const sprig = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), leafMat("#5c8a46"));
@@ -176,7 +188,9 @@ export function buildGarden(ctx: Ctx): Room {
       { pos: [-2.0, 0.55, -7.55], color: "#ffcf96", intensity: 3, distance: 4 },
       { pos: [0.5, 1.1, -7.3], color: "#ffe2c2", intensity: 3, distance: 6 },
     ],
-    door: { inside: [-1.95, EYE, -5.8], outside: [-1.95, EYE, -4.2], pivot: addDoor(g, -1.95, -5, "n", "#c9a45c", 0, 0.9), open: 1.75 },
+    door: { inside: [-1.95, EYE, -5.8], outside: [-1.95, EYE, -4.2], pivot: addDoor(g, -1.95, -5, "n", "#c9a45c", 0, 0.9), open: 1.75,
+      // coming to the back door from the deck: the room shows, and its curtains drop, before you step in
+      near: [[0, EYE, -9.9], [0, EYE, -11.6]] },
     onPreset(p) {
       paper.emissiveIntensity = 0.25 + 0.75 * p.lamps;
     },

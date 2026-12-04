@@ -82,7 +82,7 @@ describe("walk map", () => {
   it("can't walk through glass", () => {
     expect(floorAt(-2.6, -7, 0)).toBeNull();
     expect(floorAt(2.6, -7, 0)).toBeNull();
-    expect(floorAt(0, -9.1, 0)).toBeNull();
+    expect(floorAt(-1.5, -9.1, 0)).toBeNull(); // the fixed pane beside the back door
     // or through a window
     expect(floorAt(-5.75, 3.1, 0)).toBeNull();
   });
@@ -115,8 +115,13 @@ describe("walk map", () => {
     }
   });
 
-  it("walk rects stay inside the plot", () => {
-    for (const w of [...GROUND, ...UPPER]) expect(inRect(w[0], w[2], [-9, 9, -9, 8.6]) && inRect(w[1], w[3], [-9, 9, -9, 8.6]), JSON.stringify(w)).toBe(true);
+  it("walk rects stay inside the plot (the back door's step reaches onto the deck)", () => {
+    for (const w of [...GROUND, ...UPPER]) expect(inRect(w[0], w[2], [-9, 9, -9.6, 8.6]) && inRect(w[1], w[3], [-9, 9, -9.6, 8.6]), JSON.stringify(w)).toBe(true);
+  });
+
+  it("the garden room has a door out the back, onto the deck", () => {
+    // across the threshold, from inside the glass to the deck outside
+    for (let z = -8.4; z >= -9.9; z -= 0.05) expect(floorAt(0, z, 0), `z ${z.toFixed(2)}`).toBe(0);
   });
 });
 
