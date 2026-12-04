@@ -46,17 +46,59 @@ function panel(text: string, by: string, w: number, h: number) {
 }
 
 /**
+ * A painted band along the back wall, `w` by `h` metres, from a tile repeated along it: the Stoa Poikile was the
+ * painted porch. "key" is the Greek meander in gold on deep red; "dado" a plain red base with a gold line on top.
+ */
+function paintedBand(kind: "key" | "dado", w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = kind === "key" ? "#6b2a17" : "#5a2414";
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = "#c99a4e";
+  g.lineCap = "square";
+  if (kind === "key") {
+    // one turn of the meander in a 10 x 10 grid: the running baseline, and the key spiralling in from it
+    const u = 25.6;
+    g.lineWidth = u * 0.9;
+    g.beginPath();
+    g.moveTo(0, 9 * u);
+    g.lineTo(10 * u, 9 * u);
+    g.moveTo(8 * u, 9 * u);
+    g.lineTo(8 * u, 1 * u);
+    g.lineTo(2 * u, 1 * u);
+    g.lineTo(2 * u, 6.5 * u);
+    g.lineTo(5.2 * u, 6.5 * u);
+    g.lineTo(5.2 * u, 3.6 * u);
+    g.stroke();
+  } else {
+    // a gold fillet along the top of the dado
+    g.fillStyle = "#c99a4e";
+    g.fillRect(0, 0, 256, 14);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  // a square tile for the key; the dado's tile is stretched to the band's height
+  t.repeat.set(kind === "key" ? w / h : w / 2, 1);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }));
+  m.raycast = () => {};
+  return m;
+}
+
+/**
  * Heads from 3D scans of the Royal Cast Collection's plaster casts (SMK, Copenhagen; public domain). Zeno (KAS745,
  * after the bust in Naples), Chrysippus (KAS602, after the British Museum's) and Marcus Aurelius (KAS1133/1, after the
- * equestrian statue on the Capitol) are their own portraits. No likeness of Cleanthes or Epictetus survives, so each
- * has an unnamed ancient head standing in, and says so: a burly bearded man (KAS1421) for Cleanthes, once a boxer, and
- * an old bearded man in a cloak, "philosopher or barbarian?" (KAS826), for Epictetus. Seneca's one sure portrait is the
- * Berlin double herm, with no free scan, so his herm carries only his name.
+ * equestrian statue on the Capitol) are their own portraits. Seneca's is modelled from photographs of his one sure
+ * portrait, the Berlin double herm (see SOURCES.md). No likeness of Epictetus survives, so an unnamed ancient head
+ * stands in for him, and says so: an old bearded man in a cloak, "philosopher or barbarian?" (KAS826).
  */
 export const BUSTS: Record<string, { file: string; standIn?: boolean }> = {
   "Zeno of Citium": { file: "bust-zeno" },
-  Cleanthes: { file: "bust-cleanthes", standIn: true },
   Chrysippus: { file: "bust-chrysippus" },
+  Seneca: { file: "bust-seneca" },
   Epictetus: { file: "bust-epictetus", standIn: true },
   "Marcus Aurelius": { file: "bust-marcus" },
 };
@@ -228,8 +270,15 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
     group.add(bay);
     hot(ctx, bay, b.author, `“${b.text}” ${b.work}, translated by ${b.translator}. (${b.years})${portraitNote(b.author)}`, { note: true });
   });
+  // the back wall painted: a meander frieze under the ceiling, a red dado along the floor
+  const inner = W - 1.2;
+  const key = paintedBand("key", inner, 0.42);
+  key.position.set(0, Y + 4.22, STOA.back + 0.006);
+  const dado = paintedBand("dado", inner, 0.95);
+  dado.position.set(0, Y + 0.475, STOA.back + 0.006);
+  group.add(key, dado);
   // lanterns on the back wall between the bays
-  for (const x of [-10, -5, 0, 5, 10]) {
+  for (const x of [-7.5, -2.5, 2.5, 7.5]) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.18), glow.glass);
     l.position.set(x, Y + 2.6, STOA.back + 0.12);
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), metal);

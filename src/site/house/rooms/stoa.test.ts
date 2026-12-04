@@ -8,7 +8,7 @@ describe("the Stoa's portrait heads", () => {
     for (const b of Object.values(BUSTS)) expect(existsSync(`public/house/models/${b.file}.glb`)).toBe(true);
   });
   it("say so when an unnamed head stands in for a lost likeness", () => {
-    expect(portraitNote("Cleanthes")).toMatch(/stands in/);
+    expect(portraitNote("Seneca")).toBe("");
     expect(portraitNote("Epictetus")).toMatch(/stands in/);
     expect(portraitNote("Zeno of Citium")).toBe("");
   });

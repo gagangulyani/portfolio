@@ -48,8 +48,11 @@ describe("stoic reminders", () => {
 });
 
 describe("the Stoa's bays", () => {
-  it("run in order of time, with Cleanthes and Chrysippus after Zeno", () => {
-    expect(STOA_BAYS.map((b) => b.author)).toEqual(["Zeno of Citium", "Cleanthes", "Chrysippus", "Seneca", "Epictetus", "Marcus Aurelius"]);
+  it("run in order of time, Seneca in the middle", () => {
+    expect(STOA_BAYS.map((b) => b.author)).toEqual(["Zeno of Citium", "Chrysippus", "Seneca", "Epictetus", "Marcus Aurelius"]);
+  });
+  it("give Seneca his best-known line", () => {
+    expect(STOA_BAYS[2].text).toBe("We suffer more often in imagination than in reality.");
   });
   it("each have a herm to stand at", () => {
     expect(STOA.herms).toHaveLength(STOA_BAYS.length);

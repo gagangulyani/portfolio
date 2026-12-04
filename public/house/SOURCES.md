@@ -49,5 +49,8 @@ All from [Poly Haven](https://polyhaven.com), licensed [CC0 1.0](https://creativ
 | bust-zeno | [KAS745, Portrait of Zeno of Citium](https://open.smk.dk/artwork/image/KAS745) (cast of the bust in Naples) | Public Domain Mark 1.0 |
 | bust-chrysippus | [KAS602, Portrait of Chrysippus](https://open.smk.dk/artwork/image/KAS602) (Brucciani cast of the British Museum's) | Public Domain Mark 1.0 |
 | bust-marcus | [KAS1133/1, Marcus Aurelius from the equestrian statue on the Capitol](https://open.smk.dk/artwork/image/KAS1133-1) | Public Domain Mark 1.0 |
-| bust-cleanthes (stand-in: no likeness of Cleanthes survives) | [KAS1421, Bearded man](https://open.smk.dk/artwork/image/KAS1421) | Public Domain Mark 1.0 |
 | bust-epictetus (stand-in: no likeness of Epictetus survives) | [KAS826, Bearded man with thick hair, philosopher or barbarian?](https://open.smk.dk/artwork/image/KAS826) | Public Domain Mark 1.0 |
+
+### Seneca
+
+`bust-seneca` is a 3D model generated from a photograph, not a scan: Seneca's face on the Berlin double herm of Socrates and Seneca (Antikensammlung, Sk 397), [photo by Mark Landon](https://commons.wikimedia.org/wiki/File:Double_herm_of_Socrates_and_Seneca_(Berlin_Ant_Sk_397)_03.jpg), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: cropped, turned into a mesh with [TRELLIS](https://github.com/microsoft/TRELLIS) (MIT), decimated to 30k triangles and drawn in plain marble. The back of the head is the model's guess; the herm has Socrates there.
