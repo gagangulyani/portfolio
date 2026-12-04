@@ -54,3 +54,9 @@ All from [Poly Haven](https://polyhaven.com), licensed [CC0 1.0](https://creativ
 ### Seneca
 
 `bust-seneca` is a 3D scan of the "Pseudo-Seneca" (KAS94) in the Royal Cast Collection, SMK – Statens Museum for Kunst, Copenhagen: [open.smk.dk/artwork/image/KAS94](https://open.smk.dk/artwork/image/KAS94), released under the [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/). This head is the portrait long taken for Seneca (some scholars now think it shows Hesiod or another poet); it is the face Seneca has worn since the Renaissance. Changed: decimated to 30k triangles, compressed (meshopt) and drawn in plain marble.
+
+### The far mountains
+
+`terrain/alps.bin` is real ground: a 13.5 km square of the Alps round Zermatt, from the [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen / [Tilezen Joerd](https://github.com/tilezen/joerd)), terrarium tiles z12 x 2135–2137 y 1455–1457. Changed: decoded to heights in metres, averaged to 256 × 256 points, set relative to the valley floor at its middle, and scaled down seven times (heights by 0.085) round the valley.
+
+Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers. SRTM data courtesy of the U.S. Geological Survey. (Attribution as [Joerd's attribution notes](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) require.)

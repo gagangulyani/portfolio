@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { farHeight, northHeight } from "./mountains";
+import { DEM, demHeight, northHeight } from "./mountains";
+import { readFileSync } from "node:fs";
 import { FOOT, LEDGE, LEDGE_Y } from "../outdoor";
 import { FLIGHTS, heightAlong } from "../trail";
 
@@ -44,20 +45,26 @@ describe("the north mountain", () => {
   });
 });
 
-describe("the far peaks", () => {
-  it("carry little detail finer than their grid (6 m) can show, which only aliases into streaks", () => {
-    // on average, how far the ground between two of the ring's points strays from the straight line between them
-    let sum = 0;
-    const n = 3000;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, r = 200 + (i % 7) * 50, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      sum += Math.abs(farHeight(x + 3, z, 1.3) - (farHeight(x, z, 1.3) + farHeight(x + 6, z, 1.3)) / 2);
-    }
-    expect(sum / n).toBeLessThan(1.1);
+describe("the far mountains: real ground, scaled", () => {
+  const file = readFileSync(`public/${DEM.file}`);
+  const data = new Int16Array(file.buffer, file.byteOffset, file.byteLength / 2);
+  it("ships the elevation map: 256 x 256 heights, metres above the valley floor at its middle", () => {
+    expect(data.length).toBe(DEM.size * DEM.size);
+    expect(data[128 * DEM.size + 128]).toBe(0);
   });
-  it("still rise into real mountains", () => {
+  it("is level at the house and rises into real mountains around it", () => {
+    expect(demHeight(data, 0, 0)).toBeCloseTo(0, 5);
     let top = 0;
-    for (let i = 0; i < 2000; i++) top = Math.max(top, farHeight(Math.cos(i) * 400, Math.sin(i) * 400, 4.7));
-    expect(top).toBeGreaterThan(110);
+    for (let a = 0; a < Math.PI * 2; a += 0.05) for (const r of [300, 450, 600]) top = Math.max(top, demHeight(data, Math.cos(a) * r, Math.sin(a) * r));
+    expect(top).toBeGreaterThan(150);
+    expect(top).toBeLessThan(400);
+  });
+  it("samples smoothly between its points, so the ground has no steps", () => {
+    let worst = 0;
+    for (let x = 200; x < 260; x += 0.5) worst = Math.max(worst, Math.abs(demHeight(data, x + 0.5, 300) - demHeight(data, x, 300)));
+    expect(worst).toBeLessThan(2);
+  });
+  it("is flat off the edge of the map", () => {
+    expect(demHeight(data, 5000, 0)).toBe(0);
   });
 });

@@ -42,11 +42,16 @@ const smooth = (a: number, b: number, x: number) => {
 
 /** The north mountain's height at (x, z). Exactly the trail's height along the trail, and flat on the ledge. */
 export function northHeight(x: number, z: number) {
-  const u = FOOT - z;
+  // the foot of the mountain wanders, a ragged line of fallen rock, not a ruled edge; straight only where the
+  // trail starts
+  const ragged = (noise(x * 0.05 + 3, 1.7) - 0.5) * 16 * smooth(6, 18, Math.abs(x + 10)) * (1 - smooth(3, 10, FOOT - z));
+  const u = FOOT - z + Math.min(0, ragged);
   // south of the foot the valley is level, but for the bank the first flight is built up on
   if (u <= 0) return trailGap(x, z) < 6 ? Math.max(0, trailGround(x, z, 0)) : 0;
   // the front: the slope the trail climbs, up to the ledge, then a cliff behind it; it falls away to either side
   let front = u < (LEDGE_Y / SLOPE) ? SLOPE * u : u <= FOOT - LEDGE.z1 + 0.6 ? LEDGE_Y : LEDGE_Y + (u - (FOOT - LEDGE.z1 + 0.6)) * 2.6;
+  // a talus apron at the foot: fallen rock lying at a gentler angle before the face steepens
+  front *= 0.4 + 0.6 * smooth(0, 7, u);
   front = Math.min(front, 150) * (1 - smooth(24, 52, Math.abs(x)));
   const peak = 128 * Math.exp(-((x / 58) ** 2 + ((z + 128) / 42) ** 2));
   let h = Math.max(front, peak);
@@ -84,15 +89,17 @@ function hazy<T extends THREE.Material>(mat: T, keep = 0.82): T {
 }
 
 type Palette = { rock: string; dark: string; warm: string; grass: string; scrub: string; snow: string };
-const NEAR: Palette = { rock: "#716b64", dark: "#3f3a35", warm: "#86705a", grass: "#6a8546", scrub: "#4f6236", snow: "#f2f5f9" };
-const FAR: Palette = { rock: "#6c6f78", dark: "#454852", warm: "#7a7268", grass: "#5f7550", scrub: "#4c5d45", snow: "#eef2f8" };
+const NEAR: Palette = { rock: "#69696c", dark: "#404044", warm: "#80776c", grass: "#56703f", scrub: "#3e5232", snow: "#f2f5f9" };
+const FOREST = new THREE.Color("#2f4a26");
+// far off, the lower slopes are forest, dark, not lawn
+const FAR: Palette = { rock: "#5f6166", dark: "#3a3b40", warm: "#7a746d", grass: "#33432e", scrub: "#2b3829", snow: "#f1f4f8" };
 
 /**
  * Colour by height, steepness and the lie of the rock: grass on gentle ground and scrub in patches on the lower
  * slopes, rock in layered bands (some warmer, iron-stained) with dark gullies, and snow on the tops, lying only
  * where it is not too steep to hold.
  */
-function paint(geo: THREE.BufferGeometry, snowLine: number, pal: Palette) {
+function paint(geo: THREE.BufferGeometry, snowLine: number, pal: Palette, treeLine = 0) {
   geo.computeVertexNormals();
   const p = geo.attributes.position, n = geo.attributes.normal;
   const col = new Float32Array(p.count * 3);
@@ -111,8 +118,14 @@ function paint(geo: THREE.BufferGeometry, snowLine: number, pal: Palette) {
     const low = 1 - smooth(snowLine * 0.35, snowLine * 0.7, y);
     c.lerp(grass, smooth(0.66, 0.88, up) * low);
     c.lerp(scrub, smooth(0.5, 0.75, noise(x * 0.07, z * 0.07)) * smooth(0.35, 0.55, up) * low * 0.85);
+    // forest up to a ragged tree line, holding on even to steep valley walls, as alpine forest does
+    if (treeLine > 0) {
+      const tl = treeLine + (noise(x * 0.03 + 4, z * 0.03) - 0.5) * 22;
+      const forest = (1 - smooth(tl - 6, tl + 6, y)) * smooth(0.32, 0.5, up) * (0.8 + 0.2 * noise(x * 0.09, z * 0.09));
+      c.lerp(FOREST, forest);
+    }
     const line = snowLine + (noise(x * 0.04, z * 0.04) - 0.5) * 30;
-    c.lerp(snow, smooth(line, line + 12, y) * smooth(0.3, 0.62, up));
+    c.lerp(snow, smooth(line, line + 12, y) * smooth(treeLine > 0 ? 0.32 : 0.3, treeLine > 0 ? 0.5 : 0.62, up));
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -161,32 +174,47 @@ function grid(x0: number, x1: number, z0: number, z1: number, step: number, heig
 }
 
 /**
- * The far peaks' height, before they are faded in and out at the ring's edges. The ground is pushed about by a
- * slow noise first, so the ridges wander and branch the way eroded ones do rather than lining up on the noise's
- * grid; and it carries no detail finer than the ring's points are apart (6-12 m), which would only alias into
- * streaks and spikes.
+ * The far mountains are real ground: a 13.5 km square of the Alps round Zermatt (AWS Terrain Tiles, from SRTM and
+ * other public surveys), heights in metres above the valley floor at its middle, baked into public/house/terrain.
+ * Scaled down seven times, it fills the ring round the valley; turned a quarter, so its valley runs east-west, as
+ * this one does. Real ridges, gullies and summits, eroded by real weather.
  */
-export function farHeight(x: number, z: number, seed: number) {
-  const wx = x + (noise(x * 0.004 + seed, z * 0.004) - 0.5) * 90;
-  const wz = z + (noise(x * 0.004 - 7, z * 0.004 + seed) - 0.5) * 90;
-  return 20 + 160 * ridged(wx * 0.0075 + seed, wz * 0.0075 - seed, 4);
+export const DEM = { size: 256, metresPerPx: 52.6, scale: 7, vertical: 0.085, file: "house/terrain/alps.bin" };
+
+/** The real ground's height at world (x, z), in world metres, read smoothly between its points; 0 off the map. */
+export function demHeight(data: Int16Array, x: number, z: number) {
+  const half = DEM.size / 2;
+  const u = half + (-z * DEM.scale) / DEM.metresPerPx, v = half + (x * DEM.scale) / DEM.metresPerPx;
+  if (u < 0 || v < 0 || u > DEM.size - 2 || v > DEM.size - 2) return 0;
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const at = (a: number, b: number) => data[b * DEM.size + a];
+  const h = at(i, j) * (1 - fu) * (1 - fv) + at(i + 1, j) * fu * (1 - fv) + at(i, j + 1) * (1 - fu) * fv + at(i + 1, j + 1) * fu * fv;
+  return h * DEM.vertical;
 }
 
-/** A ring of peaks round the valley, `r0`..`r1` from the house, built on a polar grid. */
-function ring(r0: number, r1: number, segs: number, rings: number, seed: number) {
-  const pos: number[] = [], idx: number[] = [];
+/** The ring of real mountains from r0 to r1 round the valley, on a polar grid, rising from the valley floor at r0. */
+function realRing(data: Int16Array, r0: number, r1: number, segs: number, rings: number) {
+  const pos: number[] = [], idx: number[] = [], ao: number[] = [], uv: number[] = [];
+  // the real ground, with crags and gullies finer than its own points laid on the steep and high parts
+  const yAt = (x: number, z: number, k: number) => {
+    const h = Math.max(0, demHeight(data, x, z)) * smooth(0, 0.16, k);
+    return h + (ridged(x * 0.045, z * 0.045, 3) - 0.4) * 7 * smooth(15, 70, h);
+  };
   for (let j = 0; j <= rings; j++) {
-    // rings closer together near the inside edge, where the foothills are seen closest
-    const k = (j / rings) ** 1.3;
+    // rows closer together near the inside edge, where the slopes are seen closest
+    const k = (j / rings) ** 1.25;
     const r = r0 + (r1 - r0) * k;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      // rising from the valley floor through foothills to the crests, then falling away behind them; the ridges
-      // are noise over the ground itself, so spurs and valleys run in every direction, not only round the ring
-      const env = smooth(0, 0.45, k) * (1 - smooth(0.75, 1, k)) * (0.45 + 0.55 * noise(x * 0.004 + seed, z * 0.004));
-      const y = j === 0 ? -1 : farHeight(x, z, seed) * env;
+      const y = j === 0 ? -1 : yAt(x, z, k);
       pos.push(x, y, z);
+      // the rock wrapped round the ring and up it, as most of these faces look in toward the valley: steep ones
+      // show it upright, not smeared down them
+      uv.push(a * r, -y - (r - r0) * 0.35);
+      // hollows darker, crests lighter: how open each point is to the sky
+      const around = (yAt(x + 16, z, k) + yAt(x - 16, z, k) + yAt(x, z + 16, k) + yAt(x, z - 16, k)) / 4;
+      ao.push(j === 0 ? 1 : Math.min(1.1, Math.max(0.62, 0.95 + (y - around) / 40)));
     }
   }
   const n = segs + 1;
@@ -197,8 +225,31 @@ function ring(r0: number, r1: number, segs: number, rings: number, seed: number)
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
+  g.userData.ao = ao;
   return g;
+}
+
+/**
+ * Haze as real air makes it: light from far away dims and the sky's own light fills in, red first and blue last, so
+ * distance turns a mountain bluer and paler step by step while the near ones keep their contrast. Thicker in rain,
+ * as the fog's reach says.
+ */
+function aerial<T extends THREE.Material>(mat: T, density = 1): T {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <fog_fragment>",
+      `#ifdef USE_FOG
+        vec3 ext = vec3(0.0013, 0.001, 0.00075) * ${density.toFixed(2)} * (520.0 / max(fogFar, 1.0));
+        vec3 seen = exp(-ext * vFogDepth);
+        // the air's own light leans blue by day, as the sky does
+        gl_FragColor.rgb = gl_FragColor.rgb * seen + fogColor * vec3(0.8, 0.93, 1.18) * (1.0 - seen);
+      #endif`,
+    );
+  };
+  mat.customProgramCacheKey = () => "aerial" + density;
+  return mat;
 }
 
 export function buildMountains(): Side {
@@ -216,7 +267,7 @@ export function buildMountains(): Side {
   group.add(south, north);
 
   // the north mountain, with the trail's bench and the ledge in it
-  const rock = groundMaterial(hazy(surface("rock", { color: "#ffffff", tile: 5, normal: 0.3, bumpsOnly: true })));
+  const rock = groundMaterial(hazy(surface("rock", { color: "#ffffff", tile: 11, normal: 0.3, bumpsOnly: true })));
   rock.vertexColors = true;
   // not drawn inside the trail's stone, which goes metres deep there: no slope ever shows over a step
   {
@@ -241,7 +292,8 @@ export function buildMountains(): Side {
   }
   // the rock photo is too dark to carry colour: its bumps stay, the paint (grass, rock, snow) is the colour
   const ng = grid(-140, 140, -190, FOOT + 5, 2.5, northHeight, { x0: -16, x1: 16, z0: -67, z1: FOOT + 5, fine: 0.4 });
-  paint(ng, 92, NEAR);
+  // the same country as the far ranges: forest low on its flanks, grey rock above
+  paint(ng, 92, NEAR, 34);
   const near = new THREE.Mesh(ng, rock);
   near.userData.ownShadow = true;
   near.userData.keep = true;
@@ -251,14 +303,26 @@ export function buildMountains(): Side {
   // the rings of far peaks, one mesh each, flat-lit by the sky and fading into the haze
   // the further ring sinks deeper into the haze, the way distance pales real mountains; the snow lies lower than
   // on the near peak, so their tops read as high country from the valley
-  for (const [r0, r1, seed, keep] of [[150, 330, 1.3, 0.7], [300, 620, 4.7, 0.84]] as const) {
-    const g = ring(r0, r1, 320, 44, seed);
-    paint(g, 90, FAR);
-    const m = new THREE.Mesh(g, hazy(new THREE.MeshLambertMaterial({ vertexColors: true }), keep));
-    m.userData.ownShadow = true;
-    m.userData.keep = true; // its colours live in a vertex attribute the bake would drop
-    group.add(m);
-  }
+  // the real mountains, once their heights have come (they stand far off in the haze, so a moment's wait is unseen)
+  fetch(`${import.meta.env.BASE_URL}${DEM.file}`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then((buf) => {
+      const g = realRing(new Int16Array(buf), 210, 640, 420, 70);
+      // snow above about 2,800 m real, forest up to about 2,300 m
+      paint(g, 98, FAR, 56);
+      const col = g.attributes.color as THREE.BufferAttribute, ao = g.userData.ao as number[];
+      for (let v = 0; v < col.count; v++) col.setXYZ(v, col.getX(v) * ao[v], col.getY(v) * ao[v], col.getZ(v) * ao[v]);
+      // the same rock as the near mountain, so the two read as one country, coloured by the paint
+      const farRock = groundMaterial(aerial(surface("rock", { color: "#ffffff", tile: 22, normal: 0.25, bumpsOnly: true })));
+      farRock.vertexColors = true;
+      const m = new THREE.Mesh(g, farRock);
+      m.userData.ownShadow = true;
+      m.userData.keep = true; // its colours live in a vertex attribute the bake would drop
+      m.raycast = () => {};
+      m.layers.enable(1);
+      group.add(m);
+    })
+    .catch((e) => console.warn("[house] the far mountains did not load", e));
 
   // trees scattered over the valley floor, either side of the house and across the river
   const trees: [number, number, number][] = [];
@@ -286,7 +350,7 @@ export function buildMountains(): Side {
   }
   const bushScale = bush.map((_, i) => 0.09 + hash(88, i) * 0.1);
   group.add(impostorMesh(jacaranda(), bush, bushScale, bush.map((_, i) => hash(89, i) * 6.28)));
-  castOnGround(bush.map(([x, , z], i) => treeCrown(x, z, bushScale[i])));
+  // (no painted shadows for these: painted flat, they would smear down the steep face)
 
   group.traverse((o) => {
     o.raycast = () => {};
