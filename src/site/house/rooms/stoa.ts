@@ -45,14 +45,28 @@ function panel(text: string, by: string, w: number, h: number) {
   });
 }
 
-/** A herm: a squared stone pillar with a head on it and a name cut in its face. */
 /**
- * Portraits that survive, from 3D scans of the Royal Cast Collection's plaster casts (SMK, Copenhagen; public domain):
- * Zeno (KAS745, after the bust in Naples), Chrysippus (KAS602, after the British Museum's) and Marcus Aurelius
- * (KAS1133/1, after the equestrian statue on the Capitol). No likeness of Cleanthes or Epictetus survives, and no
- * free scan of Seneca's (the Berlin double herm), so their herms carry only their names.
+ * Heads from 3D scans of the Royal Cast Collection's plaster casts (SMK, Copenhagen; public domain). Zeno (KAS745,
+ * after the bust in Naples), Chrysippus (KAS602, after the British Museum's) and Marcus Aurelius (KAS1133/1, after the
+ * equestrian statue on the Capitol) are their own portraits. No likeness of Cleanthes or Epictetus survives, so each
+ * has an unnamed ancient head standing in, and says so: a burly bearded man (KAS1421) for Cleanthes, once a boxer, and
+ * an old bearded man in a cloak, "philosopher or barbarian?" (KAS826), for Epictetus. Seneca's one sure portrait is the
+ * Berlin double herm, with no free scan, so his herm carries only his name.
  */
-const BUSTS: Record<string, string> = { "Zeno of Citium": "bust-zeno", Chrysippus: "bust-chrysippus", "Marcus Aurelius": "bust-marcus" };
+export const BUSTS: Record<string, { file: string; standIn?: boolean }> = {
+  "Zeno of Citium": { file: "bust-zeno" },
+  Cleanthes: { file: "bust-cleanthes", standIn: true },
+  Chrysippus: { file: "bust-chrysippus" },
+  Epictetus: { file: "bust-epictetus", standIn: true },
+  "Marcus Aurelius": { file: "bust-marcus" },
+};
+
+/** What the hover note adds about the head on a herm. */
+export function portraitNote(author: string) {
+  const b = BUSTS[author];
+  if (!b) return " No free scan of his portrait exists, so his herm carries only his name.";
+  return b.standIn ? " No likeness of him survives: an unnamed ancient head stands in." : "";
+}
 
 /** A herm: a marble shaft with the name, and the philosopher's portrait on it where one survives. */
 function herm(name: string, marble: THREE.Material) {
@@ -66,7 +80,7 @@ function herm(name: string, marble: THREE.Material) {
   g.add(shaft, cap, label);
   const bust = BUSTS[name];
   if (bust) {
-    const head = model(bust, { height: 0.7, material: marble });
+    const head = model(bust.file, { height: 0.7, material: marble });
     head.position.y = 1.31;
     g.add(head);
   }
@@ -212,7 +226,7 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
     pnl.position.set(hx, Y + 2.75, STOA.back + 0.02);
     bay.add(h, pnl);
     group.add(bay);
-    hot(ctx, bay, b.author, `“${b.text}” ${b.work}, translated by ${b.translator}. (${b.years})`, { note: true });
+    hot(ctx, bay, b.author, `“${b.text}” ${b.work}, translated by ${b.translator}. (${b.years})${portraitNote(b.author)}`, { note: true });
   });
   // lanterns on the back wall between the bays
   for (const x of [-10, -5, 0, 5, 10]) {

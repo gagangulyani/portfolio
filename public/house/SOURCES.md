@@ -49,3 +49,5 @@ All from [Poly Haven](https://polyhaven.com), licensed [CC0 1.0](https://creativ
 | bust-zeno | [KAS745, Portrait of Zeno of Citium](https://open.smk.dk/artwork/image/KAS745) (cast of the bust in Naples) | Public Domain Mark 1.0 |
 | bust-chrysippus | [KAS602, Portrait of Chrysippus](https://open.smk.dk/artwork/image/KAS602) (Brucciani cast of the British Museum's) | Public Domain Mark 1.0 |
 | bust-marcus | [KAS1133/1, Marcus Aurelius from the equestrian statue on the Capitol](https://open.smk.dk/artwork/image/KAS1133-1) | Public Domain Mark 1.0 |
+| bust-cleanthes (stand-in: no likeness of Cleanthes survives) | [KAS1421, Bearded man](https://open.smk.dk/artwork/image/KAS1421) | Public Domain Mark 1.0 |
+| bust-epictetus (stand-in: no likeness of Epictetus survives) | [KAS826, Bearded man with thick hair, philosopher or barbarian?](https://open.smk.dk/artwork/image/KAS826) | Public Domain Mark 1.0 |
