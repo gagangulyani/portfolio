@@ -54,7 +54,7 @@ export function trailHeight(z: number) {
 }
 
 /** The Stoa's columns and herms, which you walk round. */
-export const STOA = { z: -69, front: -66, back: -72, half: 15, columns: 11, herms: [-10.5, -3.5, 3.5, 10.5], hermZ: -71.2 };
+export const STOA = { z: -69, front: -66, back: -72, half: 15, columns: 11, herms: [-12, -6, 0, 6, 12], hermZ: -71.2 };
 export const COLUMNS: [number, number][] = Array.from({ length: STOA.columns }, (_, i) => [-STOA.half + (i * 2 * STOA.half) / (STOA.columns - 1), STOA.front]);
 
 const segDist = (x: number, z: number, a: P3, b: P3) => {

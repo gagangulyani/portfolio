@@ -29,7 +29,8 @@ export function wrap(text: string, n: number): string[] {
 
 /** A painted panel: the quote in cream on a deep ochre ground, the name under it. */
 function panel(text: string, by: string, w: number, h: number) {
-  const rows = wrap(`“${text}”`, 44);
+  // verse keeps its own lines (written with " / " between them); prose wraps
+  const rows = `“${text}”`.split(" / ").flatMap((l) => wrap(l, 44));
   const lines = rows.map((t, i) => ({ text: t, font: "italic 500 44px 'Instrument Serif', Georgia, serif", color: "#f6ead2", y: 0.2 + (i * 0.56) / Math.max(1, rows.length) }));
   lines.push({ text: by, font: "600 34px 'Instrument Sans', sans-serif", color: "#f0c987", y: 0.86 });
   return sign(lines, w, h, (g, pw, ph) => {
@@ -224,7 +225,7 @@ export function buildStoa(ctx: Ctx): Side & { lights: LightDef[] } {
     hot(ctx, bay, b.author, `“${b.text}” ${b.work}, translated by ${b.translator}. (${b.years})`, { note: true });
   });
   // lanterns on the back wall between the bays
-  for (const x of [-7, 0, 7]) {
+  for (const x of [-9, -3, 3, 9]) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.18), glow.glass);
     l.position.set(x, Y + 2.6, STOA.back + 0.12);
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), metal);

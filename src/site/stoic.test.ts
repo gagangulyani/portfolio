@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { REMINDERS, reminderFor, shouldShowToday, dayKey } from "./stoic";
+import { REMINDERS, STOA_BAYS, reminderFor, shouldShowToday, dayKey } from "./stoic";
+import { STOA } from "./house/outdoor";
 import { notes, links } from "./content";
 
 describe("stoic reminders", () => {
@@ -43,5 +44,14 @@ describe("stoic reminders", () => {
   it("links go only to the owner's own posts", () => {
     const own = new Set(notes.map((n) => n.href));
     for (const r of REMINDERS) if (r.href) expect(own.has(r.href) || r.href.startsWith(links.blog), r.id).toBe(true);
+  });
+});
+
+describe("the Stoa's bays", () => {
+  it("run in order of time, with Cleanthes after Zeno", () => {
+    expect(STOA_BAYS.map((b) => b.author)).toEqual(["Zeno of Citium", "Cleanthes", "Seneca", "Epictetus", "Marcus Aurelius"]);
+  });
+  it("each have a herm to stand at", () => {
+    expect(STOA.herms).toHaveLength(STOA_BAYS.length);
   });
 });
