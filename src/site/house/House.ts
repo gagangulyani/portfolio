@@ -18,8 +18,10 @@ import { buildCalm, gusts, type Side } from "./rooms/calm";
 import { buildMountains } from "./rooms/mountains";
 import { buildRiver } from "./rooms/river";
 import { buildGrounds } from "./rooms/grounds";
+import { groundUniforms } from "./ground";
 import { buildStoa } from "./rooms/stoa";
 import { buildRain } from "./rooms/rain";
+import { buildAir } from "./rooms/air";
 import { waterLook } from "./water";
 import { buildRays } from "./rooms/rays";
 import { mergeStatic } from "./bake";
@@ -238,9 +240,13 @@ export class House {
     this.stoaGroup = stoa.group;
     this.rain = buildRain(!!phone);
     this.scene.add(this.rain.object);
+    this.air = buildAir(!!phone);
+    this.scene.add(this.air.object);
     this.scene.add(this.guide.mesh);
     this.daylight.onChange((p) => {
       const u = look;
+      this.sunDir.set(...p.sunDir).normalize();
+      this.sunColor.set(p.sunColor);
       u.sunDir.value.set(...p.sunDir).normalize();
       u.sunColor.value.set(p.sunColor);
       u.sunK.value = Math.min(1.4, p.sun / 2.6);
@@ -430,6 +436,12 @@ export class House {
   private focusGoal = 3;
   private still = 0;
   private atSpot = false;
+  // light shafts toward a low sun (computers only, with the depth of field's pass)
+  private sunDir = new THREE.Vector3(0, 1, 0);
+  private sunColor = new THREE.Color();
+  private sunUv = new THREE.Vector2();
+  private raysLevel = 0;
+  private sunSeen = new THREE.Vector3();
   private pool: THREE.PointLight[] = [];
   // which lamp each light in the pool shows, fading as lamps come and go
   private lamps = new LightPool<LightDef>(5, 0.45);
@@ -438,6 +450,9 @@ export class House {
   private sides: Side[] = [];
   private river!: ReturnType<typeof buildRiver>;
   private rain!: ReturnType<typeof buildRain>;
+  private air!: ReturnType<typeof buildAir>;
+  // how wet the ground is: rain wets it over half a minute, it dries over a few
+  private wet = 0;
   private water = waterLook();
   private outLamps: LightDef[] = [];
   private stoaGroup!: THREE.Object3D;
@@ -1212,6 +1227,7 @@ export class House {
     this.renderer.setSize(w, h, false);
     const px = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.dof?.setSize(px.x, px.y);
+    this.air?.resize(px.y, this.camera.fov);
     this.css.setSize(w, h);
     const a = w / h;
     this.camera.aspect = a;
@@ -1307,6 +1323,10 @@ export class House {
     wu.flash.value = this.daylight.flash;
     gusts.value = w.wind;
     this.rain.update(t, this.pos, w.rain, w.wind, this.daylight.flash, this.reduce);
+    this.wet = Math.min(1, Math.max(0, this.wet + (w.rain > 0.05 ? (dt * w.rain) / 25 : -dt / 150)));
+    groundUniforms.groundWet.value = this.wet;
+    const fog = this.scene.fog as THREE.Fog | null;
+    this.air.update(t, this.pos, this.sunDir.y, w.sun, w.rain, fog ? fog.color : this.sunColor, this.reduce);
     if (this.stars) {
       this.stars.position.copy(this.pos);
       const sm = (this.stars as THREE.Points).material as THREE.PointsMaterial;
@@ -1369,8 +1389,22 @@ export class House {
       this.still = moving ? 0 : this.still + dt;
       this.dofLevel = dofStep(this.dofLevel, dofGoal({ moving, aiming: !!this.aim, atSpot: this.atSpot, still: this.still }), dt);
       this.focus += (this.focusGoal - this.focus) * Math.min(1, dt * 6);
-      // exploring, it is never drawn at all: the plain picture, at no extra cost
-      if (this.dof && this.dofLevel > 0.01) this.dof.render(this.renderer, this.scene, this.camera, this.focus, this.dofLevel);
+      // light shafts when the sun is low, in a clear sky, and in (or near) the view
+      let raysGoal = 0;
+      if (this.dof && this.sunDir.y > 0.01) {
+        // a point toward the sun inside the far plane, so it projects; ahead if the sun is in front of the camera
+        this.camera.getWorldDirection(this.sunSeen);
+        const ahead = this.sunSeen.dot(this.sunDir) > 0.1;
+        this.sunSeen.copy(this.camera.position).addScaledVector(this.sunDir, this.camera.far * 0.5).project(this.camera);
+        this.sunUv.set(this.sunSeen.x * 0.5 + 0.5, this.sunSeen.y * 0.5 + 0.5);
+        const onScreen = 1 - Math.min(1, Math.max(0, Math.max(Math.abs(this.sunSeen.x), Math.abs(this.sunSeen.y)) - 1) / 0.6);
+        const low = 1 - Math.min(1, Math.max(0, (this.sunDir.y - 0.12) / 0.45));
+        raysGoal = ahead ? 0.8 * low * onScreen * this.daylight.weather.sun : 0;
+      }
+      this.raysLevel += (raysGoal - this.raysLevel) * Math.min(1, dt * 2);
+      // exploring with the sun high, it is never drawn at all: the plain picture, at no extra cost
+      if (this.dof && (this.dofLevel > 0.01 || this.raysLevel > 0.01))
+        this.dof.render(this.renderer, this.scene, this.camera, this.focus, this.dofLevel, this.raysLevel, this.sunUv, this.sunColor);
       else {
         this.dof?.idle();
         this.renderer.render(this.scene, this.camera);

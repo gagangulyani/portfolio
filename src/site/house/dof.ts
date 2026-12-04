@@ -46,14 +46,19 @@ export class DepthOfField {
         far: { value: 100 },
         px: { value: new THREE.Vector2(1, 1) },
         radius: { value: 9 },
+        // light shafts: the sun's place on screen, how strong, its colour
+        sunUv: { value: new THREE.Vector2(0.5, 0.5) },
+        rays: { value: 0 },
+        sunColor: { value: new THREE.Color(1, 0.8, 0.6) },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tColor, tDepth;
-        uniform float focus, amount, near, far, radius;
-        uniform vec2 px;
+        uniform float focus, amount, near, far, radius, rays;
+        uniform vec2 px, sunUv;
+        uniform vec3 sunColor;
         varying vec2 vUv;
         const vec2 TAPS[16] = vec2[16](${TAPS});
         float dist(vec2 uv) {
@@ -74,6 +79,20 @@ export class DepthOfField {
             wsum += w;
           }
           gl_FragColor = sum / wsum;
+          // light shafts: open sky seen through gaps (trees, columns, windows) is smeared toward the sun, so the
+          // light seems to stream out from behind what stands in front of it
+          if (rays > 0.0) {
+            vec2 dir = (sunUv - vUv) / 28.0;
+            vec2 uv = vUv;
+            float lit = 0.0, w = 1.0;
+            for (int i = 0; i < 28; i++) {
+              uv += dir;
+              lit += step(0.99999, texture2D(tDepth, clamp(uv, 0.0, 1.0)).x) * w;
+              w *= 0.93;
+            }
+            float toSun = 1.0 - smoothstep(0.0, 0.9, distance(vUv, sunUv));
+            gl_FragColor.rgb += sunColor * (lit / 12.0) * toSun * toSun * rays;
+          }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -93,9 +112,12 @@ export class DepthOfField {
     this.mat.uniforms.radius.value = Math.max(4, h * 0.008);
   }
 
-  /** Draw `scene` focused `focus` metres away, blurred by `amount` (0..1) away from it. */
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, focus: number, amount: number) {
+  /** Draw `scene` focused `focus` metres away, blurred by `amount` (0..1) away from it, with light shafts `rays` strong. */
+  render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, focus: number, amount: number, rays = 0, sunUv?: THREE.Vector2, sunColor?: THREE.Color) {
     const u = this.mat.uniforms;
+    u.rays.value = rays;
+    if (sunUv) u.sunUv.value.copy(sunUv);
+    if (sunColor) u.sunColor.value.copy(sunColor);
     u.focus.value = focus;
     u.amount.value = amount;
     u.near.value = camera.near;

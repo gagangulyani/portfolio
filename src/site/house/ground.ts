@@ -71,6 +71,8 @@ export const groundUniforms = {
   groundPools: { value: black() as THREE.Texture },
   groundMoon: { value: new THREE.Color(0, 0, 0) },
   groundLamp: { value: new THREE.Color(0, 0, 0) },
+  // how wet the ground is, 0..1: darker and glossier in rain, with puddles in the hollows; it dries slowly after
+  groundWet: { value: 0 },
 };
 
 /**
@@ -241,16 +243,17 @@ export function groundMaterial<T extends THREE.MeshStandardMaterial>(mat: T): T 
     before(sh, r);
     Object.assign(sh.uniforms, groundUniforms);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vGroundW;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvGroundW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      .replace("#include <common>", "#include <common>\nvarying vec3 vGroundW;\nvarying float vGroundUp;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvGroundW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGroundUp = normalize(mat3(modelMatrix) * objectNormal).y;");
     sh.fragmentShader = sh.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
         varying vec3 vGroundW;
+        varying float vGroundUp;
         uniform sampler2D groundShade, groundNoise, groundPools;
         uniform vec3 groundCover, shadeCentre, groundMoon, groundLamp;
-        uniform float shadeR;`,
+        uniform float shadeR, groundWet;`,
       )
       .replace(
         "#include <map_fragment>",
@@ -264,7 +267,17 @@ export function groundMaterial<T extends THREE.MeshStandardMaterial>(mat: T): T 
         #endif
         // lusher and drier patches, and the light and dark of uneven ground
         diffuseColor.rgb *= 0.8 + 0.4 * gN.g;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.05, 0.68), smoothstep(0.55, 0.85, gN.b) * 0.7);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.05, 0.68), smoothstep(0.55, 0.85, gN.b) * 0.7);
+        // wet: darker everywhere, and where the noise lies low, standing water
+        // (water only stands on level ground)
+        float gPuddle = smoothstep(0.62, 0.78, gN.r) * groundWet * smoothstep(0.97, 0.995, vGroundUp);
+        diffuseColor.rgb *= 1.0 - 0.38 * groundWet - 0.25 * gPuddle;`,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.55, groundWet * 0.6);
+        roughnessFactor = mix(roughnessFactor, 0.08, gPuddle);`,
       )
       .replace(
         "#include <lights_fragment_end>",
@@ -277,8 +290,8 @@ export function groundMaterial<T extends THREE.MeshStandardMaterial>(mat: T): T 
           gShade = mix(1.0, gShade, smoothstep(shadeR - 6.0, shadeR, length(vGroundW.xz - shadeCentre.xz)));
           reflectedLight.directDiffuse *= gShade;
           // grass and soil are matte: little of the sheen a rough plane still gets at a glancing angle
-          reflectedLight.directSpecular *= gShade * 0.25;
-          reflectedLight.indirectSpecular *= 0.35;
+          reflectedLight.directSpecular *= gShade * mix(0.25, 1.0, gPuddle);
+          reflectedLight.indirectSpecular *= mix(0.35, 1.1, max(gPuddle, groundWet * 0.3));
           // by night: the moon's faint fill everywhere, and the warm pools round the lamps
           float gPool = (gUv.x < 0.0 || gUv.y < 0.0 || gUv.x > 1.0 || gUv.y > 1.0) ? 0.0 : texture2D(groundPools, gUv).r;
           reflectedLight.indirectDiffuse += diffuseColor.rgb * (groundMoon + groundLamp * gPool);
@@ -304,11 +317,15 @@ export function litByLamps<T extends THREE.Material>(mat: T): T {
     sh.uniforms.groundCover = groundUniforms.groundCover;
     sh.uniforms.groundLamp = groundUniforms.groundLamp;
     sh.uniforms.groundMoon = groundUniforms.groundMoon;
+    sh.uniforms.groundWet = groundUniforms.groundWet;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vLampW;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvLampW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vLampW;\nuniform sampler2D groundPools;\nuniform vec3 groundCover, groundLamp, groundMoon;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLampW;\nuniform sampler2D groundPools;\nuniform vec3 groundCover, groundLamp, groundMoon;\nuniform float groundWet;")
+      // wet stone: darker, and with a sheen
+      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= 1.0 - 0.3 * groundWet;")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.25, groundWet * 0.8);")
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
