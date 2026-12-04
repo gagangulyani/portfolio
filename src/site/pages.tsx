@@ -332,6 +332,7 @@ export function Home() {
       bootDone();
       setLost(true);
     },
+    onRestored: () => setLost(false),
     onLoading: setLoading,
     onHeading: setHeading,
     onAim: setAim,
@@ -407,7 +408,7 @@ export function Home() {
 
         {lost && (
           <div className="house-lost" role="alert">
-            <p>The 3D view stopped.</p>
+            <p>The 3D view stopped. Bringing it back…</p>
             <button type="button" className="btn btn-brass" onClick={() => location.reload()}>Tap to reload</button>
           </div>
         )}

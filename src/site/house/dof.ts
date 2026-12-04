@@ -26,18 +26,20 @@ const TAPS = Array.from({ length: 16 }, (_, i) => {
 }).join(", ");
 
 export class DepthOfField {
-  private rt: THREE.WebGLRenderTarget;
+  // the picture drawn for the blur: made the first time it is needed (it is a full-size HDR buffer, so it is not
+  // held while you walk about), without multisampling, and let go after a while unused
+  private rt: THREE.WebGLRenderTarget | null = null;
+  private size = new THREE.Vector2(1, 1);
+  private lastUsed = 0;
   private quad: THREE.Mesh;
   private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private mat: THREE.ShaderMaterial;
 
   constructor() {
-    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.rt.depthTexture = new THREE.DepthTexture(1, 1);
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
-        tColor: { value: this.rt.texture },
-        tDepth: { value: this.rt.depthTexture },
+        tColor: { value: null as THREE.Texture | null },
+        tDepth: { value: null as THREE.Texture | null },
         focus: { value: 3 },
         amount: { value: 0 },
         near: { value: 0.1 },
@@ -84,7 +86,8 @@ export class DepthOfField {
 
   /** Match the canvas's size in device pixels. */
   setSize(w: number, h: number) {
-    this.rt.setSize(w, h);
+    this.size.set(w, h);
+    this.rt?.setSize(w, h);
     this.mat.uniforms.px.value.set(1 / w, 1 / h);
     // the blur's reach grows with the picture, about 1% of its height at most
     this.mat.uniforms.radius.value = Math.max(4, h * 0.008);
@@ -97,6 +100,13 @@ export class DepthOfField {
     u.amount.value = amount;
     u.near.value = camera.near;
     u.far.value = camera.far;
+    if (!this.rt) {
+      this.rt = new THREE.WebGLRenderTarget(this.size.x, this.size.y, { type: THREE.HalfFloatType });
+      this.rt.depthTexture = new THREE.DepthTexture(this.size.x, this.size.y);
+      u.tColor.value = this.rt.texture;
+      u.tDepth.value = this.rt.depthTexture;
+    }
+    this.lastUsed = performance.now();
     const was = r.getRenderTarget();
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
@@ -104,9 +114,19 @@ export class DepthOfField {
     r.render(this.quad, this.ortho);
   }
 
+  /** Let the blur's picture go once it has not been used for a while. */
+  idle(now = performance.now()) {
+    if (this.rt && now - this.lastUsed > 8000) this.free();
+  }
+
+  private free() {
+    this.rt?.depthTexture?.dispose();
+    this.rt?.dispose();
+    this.rt = null;
+  }
+
   dispose() {
-    this.rt.dispose();
-    this.rt.depthTexture?.dispose();
+    this.free();
     this.mat.dispose();
     this.quad.geometry.dispose();
   }

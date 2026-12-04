@@ -47,6 +47,8 @@ type Callbacks = {
   onRoom: (id: RoomId) => void;
   /** The browser dropped the 3D context; the loop has stopped. */
   onLost: () => void;
+  /** the 3D context came back after being lost, and the view runs again */
+  onRestored?: () => void;
   /** a door is waiting for its room to load ("Opening the studio…"), or null when none is */
   onLoading?: (text: string | null) => void;
   /** what the dot in the middle is on, within reach: something to use ("Open", "Studio"), or null */
@@ -189,21 +191,25 @@ export class House {
     // every photo made while the house builds is this house's: uploaded to its GPU, faded up by its loop
     this.photoOwner = photoOwner((t) => r.initTexture(t), window.matchMedia?.("(pointer: coarse)").matches ? 1024 : 2048);
     photos.owner = this.photoOwner;
-    // if the browser drops the 3D context (GPU reset, too many tabs), stop and say so; no silent rebuild
+    // if the browser drops the 3D context (GPU reset, too many tabs), stop and say so, and come back by ourselves
+    // when it gives the context back: three.js remakes its state and uploads meshes and pictures again as they are
+    // next drawn; the room light made on the GPU is made again here
     r.domElement.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       this.lost = true;
-      cancelAnimationFrame(this.raf);
-      this.running = false;
+      this.updateRunning();
       this.cb.onLost();
+    });
+    r.domElement.addEventListener("webglcontextrestored", () => {
+      this.makeEnvironment();
+      this.lost = false;
+      this.updateRunning();
+      this.cb.onRestored?.();
     });
     // dev only: lets browser checks place the camera and switch the light
     if (import.meta.env.DEV) (window as unknown as { __house?: House }).__house = this;
 
-    const pmrem = new THREE.PMREMGenerator(r);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.22;
-    pmrem.dispose();
+    this.makeEnvironment();
     // outside light: sky, sun or moon, sky light, window patches; follows the visitor's clock unless they pick one
     // the visitor's saved choice (or ?light= for checks) applies at once, with no fade
     this.lightMode = readLightMode();
@@ -1214,6 +1220,14 @@ export class House {
     this.render(0);
   }
 
+  /** The soft room light every surface reflects, made on the GPU. */
+  private makeEnvironment() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.22;
+    pmrem.dispose();
+  }
+
   private updateRunning() {
     const on = this.visible && this.onScreen && !this.lost;
     if (on === this.running) return;
@@ -1357,7 +1371,10 @@ export class House {
       this.focus += (this.focusGoal - this.focus) * Math.min(1, dt * 6);
       // exploring, it is never drawn at all: the plain picture, at no extra cost
       if (this.dof && this.dofLevel > 0.01) this.dof.render(this.renderer, this.scene, this.camera, this.focus, this.dofLevel);
-      else this.renderer.render(this.scene, this.camera);
+      else {
+        this.dof?.idle();
+        this.renderer.render(this.scene, this.camera);
+      }
     }
     this.updateLive();
   }

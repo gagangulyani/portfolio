@@ -41,6 +41,7 @@ export default function HouseCanvas({ className, api, callbacks, start }: HouseP
         onTour: (on) => cb.current.onTour(on),
         onRoom: (r) => cb.current.onRoom(r),
         onLost: () => cb.current.onLost(),
+        onRestored: () => cb.current.onRestored?.(),
         onLoading: (t) => cb.current.onLoading?.(t),
         onHeading: (t) => cb.current.onHeading?.(t),
         onAim: (a) => cb.current.onAim?.(a),
